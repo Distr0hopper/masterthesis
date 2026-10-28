@@ -9,7 +9,14 @@ from app.infrastructure.cwl.yaml_io import YAMLError, load_cwl
 
 
 def inject_description(cwl_content: str, description: str | None) -> str:
+    """The document with its doc: set to the component's description - the column is the
+    one source, the stored CWL is never rewritten. When the document already says exactly
+    that, readably, the text comes back byte for byte, never re-serialised; an escaped
+    doc: (uploads before #68) still gets rewritten."""
     doc: Any = load_cwl(cwl_content)
+    current = doc.get("doc")
+    if (current or None) == (description or None) and (not description or description in cwl_content):
+        return cwl_content
     if description:
         doc["doc"] = description
     else:

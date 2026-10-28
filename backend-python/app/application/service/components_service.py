@@ -732,7 +732,9 @@ class ComponentsService:
             raise (ConflictingAuxiliaryFileError if err.imported else ConflictingStepFileError)(err.path) from err
         filename, content = assemble_cwl_zip(
             component.name,
-            retarget_steps(component.cwl_content, layout.retargets.get("", {})),
+            retarget_steps(
+                inject_description(component.cwl_content, component.description), layout.retargets.get("", {})
+            ),
             self.laid_out_documents(layout),
             sorted(layout.imported.items()),
         )
@@ -741,9 +743,15 @@ class ComponentsService:
     @staticmethod
     def laid_out_documents(layout: ArchiveLayout) -> list[tuple[str, str]]:
         """(path, CWL) of every document below the root of `layout`, sorted - each nested
-        workflow's steps pointed into its folder. Shared with the builder's export."""
+        workflow's steps pointed into its folder, each with its current description. Shared
+        with the builder's export."""
         return [
-            (path, retarget_steps(component.cwl_content, layout.retargets.get(path, {})))
+            (
+                path,
+                retarget_steps(
+                    inject_description(component.cwl_content, component.description), layout.retargets.get(path, {})
+                ),
+            )
             for path, component in sorted(layout.documents.items())
         ]
 

@@ -93,3 +93,26 @@ async def test_a_canvas_running_a_workflow_exports_it_in_its_own_folder(
     names = sorted(zipfile.ZipFile(io.BytesIO(response.content)).namelist())
     assert names == ["inner/clean.cwl", "inner/inner.cwl", "other.cwl", "outer.cwl"]
     assert unresolved_runs(response.content) == []
+
+
+async def test_a_workflow_downloads_with_the_current_descriptions_of_its_tree(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    # descriptions stay editable after publishing - the archive must carry the edited ones,
+    # like a tool's own download, not the doc: stored with the CWL
+    owner = user()
+    clean = tool("clean", owner)
+    clean.cwl_content = TOOL_CWL + "doc: Old tool text\n"
+    clean.description = "New tool text"
+    outer = workflow("outer", owner, clean)
+    outer.cwl_content = pipeline("clean") + "doc: Old workflow text\n"
+    outer.description = "New workflow text"
+    await save(sessions, owner, clean)
+    await save(sessions, outer)
+
+    response = await client.get(f"/components/{outer.id}/download")
+
+    assert response.status_code == 200, response.text
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    assert yaml.safe_load(archive.read("outer.cwl"))["doc"] == "New workflow text"
+    assert yaml.safe_load(archive.read("clean.cwl"))["doc"] == "New tool text"

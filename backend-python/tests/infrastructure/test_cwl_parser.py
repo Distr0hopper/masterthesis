@@ -28,6 +28,18 @@ def test_escaped_doc_from_older_uploads_comes_out_readable() -> None:
     assert "\\x" not in cwl
 
 
+def test_a_document_already_carrying_the_description_comes_back_byte_for_byte() -> None:
+    stored = TOOL + "doc: Cleans the track  # written by hand\n"
+    assert inject_description(stored, "Cleans the track") == stored
+    assert inject_description(TOOL + "# no doc\n", None) == TOOL + "# no doc\n"
+
+
+def test_an_edited_description_replaces_the_stored_doc() -> None:
+    cwl = inject_description(TOOL + "doc: Old\n", "New")
+    assert yaml.safe_load(cwl)["doc"] == "New"
+    assert "doc" not in yaml.safe_load(inject_description(TOOL + "doc: Old\n", None))
+
+
 def test_cwl_version_injection_keeps_umlauts_readable() -> None:
     cwl = inject_cwl_version(TOOL.replace("cwlVersion: v1.2\n", "") + f"doc: {UMLAUTS}\n", "v1.2")
     assert UMLAUTS in cwl

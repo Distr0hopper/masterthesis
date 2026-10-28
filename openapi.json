@@ -4849,6 +4849,10 @@
             "type": "boolean",
             "title": "Cwlchanged"
           },
+          "descriptionChanged": {
+            "type": "boolean",
+            "title": "Descriptionchanged"
+          },
           "canAddVersion": {
             "type": "boolean",
             "title": "Canaddversion"
@@ -4862,6 +4866,7 @@
           "version",
           "status",
           "cwlChanged",
+          "descriptionChanged",
           "canAddVersion"
         ],
         "title": "PreviousStepComponentDto",

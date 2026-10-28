@@ -1035,6 +1035,22 @@ def test_the_preview_of_a_new_version_reports_what_each_step_ran_before() -> Non
     assert all(not p.previous.can_add_version for p in other.component_previews if p.previous)
 
 
+def test_a_step_whose_doc_alone_differs_reuses_its_tool_and_says_so() -> None:
+    # the tool's description was edited after publishing, then the workflow downloaded
+    # (carrying the new doc) and uploaded again: no new version, but a hint
+    v1, tool_a, tool_b = uploaded_v1()
+    tool_a.description = tool_b.description = "Edited"
+    _, workflows_service, _ = services(v1, tool_a, tool_b)
+    zip_content = upload_zip(a_tool=UPLOAD_TOOL + "doc: Edited\n", b_tool=UPLOAD_TOOL + "doc: Something else\n")
+
+    preview = asyncio.run(workflows_service.parse_workflow_upload(zip_content, "x.zip", v1, OWNER))
+
+    previous = {p.step_id: p.previous for p in preview.component_previews}
+    assert previous["a"] is not None and previous["b"] is not None
+    assert (previous["a"].cwl_changed, previous["a"].description_changed) == (False, False)
+    assert (previous["b"].cwl_changed, previous["b"].description_changed) == (False, True)
+
+
 def test_an_uploaded_new_version_keeps_the_lineage_and_versions_a_changed_tool() -> None:
     v1, tool_a, tool_b = uploaded_v1()
     _, workflows_service, repository = services(v1, tool_a, tool_b)

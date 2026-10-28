@@ -6,7 +6,7 @@ from app.infrastructure.cwl.cwl_parser import (
     generate_inputs_yaml,
     inject_cwl_version,
     inject_description,
-    same_cwl_document,
+    same_cwl_content,
 )
 
 TOOL = "cwlVersion: v1.2\nclass: CommandLineTool\nbaseCommand: [echo]\ninputs: {}\noutputs: {}\n"
@@ -111,17 +111,28 @@ outputs: {}
 
 def test_reformatting_a_document_is_no_change() -> None:
     # reindented, keys reordered, flow list written as block list
-    assert same_cwl_document(TOOL, REFORMATTED_TOOL)
+    assert same_cwl_content(TOOL, REFORMATTED_TOOL)
 
 
 def test_changing_what_a_document_says_is_a_change() -> None:
-    assert not same_cwl_document(TOOL, TOOL.replace("echo", "cat"))
+    assert not same_cwl_content(TOOL, TOOL.replace("echo", "cat"))
+
+
+def test_the_description_doc_is_no_change_of_content() -> None:
+    # a downloaded document carries the current description - uploaded again, it is unchanged
+    assert same_cwl_content(TOOL, TOOL + "doc: Edited after publishing\n")
+    assert same_cwl_content(TOOL + "doc: Old\n", TOOL + "doc: New\n")
+
+
+def test_the_doc_of_a_port_is_content() -> None:
+    with_port = TOOL.replace("inputs: {}", "inputs:\n  x:\n    type: string\n    doc: Old")
+    assert not same_cwl_content(with_port, with_port.replace("doc: Old", "doc: New"))
 
 
 def test_text_that_isnt_yaml_is_compared_as_text() -> None:
     broken = "class: [unclosed"
-    assert same_cwl_document(broken, broken)
-    assert not same_cwl_document(broken, broken + " ")
+    assert same_cwl_content(broken, broken)
+    assert not same_cwl_content(broken, broken + " ")
 
 
 def test_the_name_type_shorthand_keeps_its_type() -> None:

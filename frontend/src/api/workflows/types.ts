@@ -124,6 +124,8 @@ export interface PreviousStepComponentDto {
   status: ComponentStatus;
   /** the uploaded step's CWL differs from what that component holds */
   cwlChanged: boolean;
+  /** the uploaded step's doc differs from that component's description - reusing it keeps the component's */
+  descriptionChanged: boolean;
   /** the step may become that tool's next version - your own, not packaged from GitHub */
   canAddVersion: boolean;
 }

@@ -27,6 +27,7 @@ function previous(overrides: Partial<PreviousStepComponentDto> = {}): PreviousSt
     version: 1,
     status: ComponentStatus.PUBLISHED,
     cwlChanged: false,
+    descriptionChanged: false,
     canAddVersion: true,
     ...overrides,
   };

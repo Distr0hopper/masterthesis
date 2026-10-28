@@ -102,5 +102,6 @@ class WorkflowTransformer:
             version=component.version,
             status=component.status,
             cwl_changed=previous.cwl_changed,
+            description_changed=previous.description_changed,
             can_add_version=previous.can_add_version,
         )

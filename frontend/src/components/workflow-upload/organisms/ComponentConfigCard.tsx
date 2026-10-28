@@ -138,6 +138,12 @@ export function ComponentConfigCard({
               />
               <span>- {previous.cwlChanged ? 'its CWL has changed since.' : 'its CWL is unchanged.'}</span>
             </p>
+            {!previous.cwlChanged && previous.descriptionChanged && (
+              <p className="text-xs text-slate-500">
+                The description in this file differs from {previous.name}&apos;s - reusing it keeps the current
+                description. Descriptions are edited on the component&apos;s page.
+              </p>
+            )}
             {previous.cwlChanged && !canVersion && (
               <p className="text-xs text-slate-500">
                 You can&apos;t add a version to it (someone else&apos;s, or packaged from GitHub) - create a new tool

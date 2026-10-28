@@ -152,6 +152,9 @@ class PreviousStepComponentDto(CamelModel):
     status: ComponentStatus
     #: the uploaded step's CWL differs from what that component holds
     cwl_changed: bool
+    #: the uploaded step's doc differs from that component's description - reusing it keeps
+    #: the component's description
+    description_changed: bool
     #: the step may become that tool's next version - the caller's own, not from GitHub
     can_add_version: bool
 

@@ -51,7 +51,7 @@ from app.infrastructure.cwl.cwl_parser import (
     extract_dockerfile_content,
     extract_parameters,
     inject_cwl_version,
-    same_cwl_document,
+    same_cwl_content,
 )
 from app.infrastructure.cwl.workflow_generator import cwl_filename_for
 from app.infrastructure.cwl.workflow_parser import (
@@ -132,8 +132,11 @@ class PreviousStepComponent:
     configuration can start from there instead of from scratch."""
 
     component: Component
-    #: the uploaded step's CWL is not the one that component holds
+    #: the uploaded step's CWL is not the one that component holds - its doc: aside
     cwl_changed: bool
+    #: the uploaded step's doc: says something other than that component's description -
+    #: reusing the component keeps its description (descriptions are edited on the component)
+    description_changed: bool
     #: the step may become that tool's next version: the actor's own tool, not packaged
     #: from GitHub (those get versions from their repo)
     can_add_version: bool
@@ -585,7 +588,9 @@ class WorkflowsService:
             return None
         return PreviousStepComponent(
             component=component,
-            cwl_changed=not same_cwl_document(cwl_content, component.cwl_content),
+            cwl_changed=not same_cwl_content(cwl_content, component.cwl_content),
+            description_changed=(ComponentsService.truncate_description(extract_description(cwl_content)) or None)
+            != (component.description or None),
             can_add_version=component.is_tool
             and not component.is_packaged
             and actor_id is not None

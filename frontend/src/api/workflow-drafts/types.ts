@@ -42,3 +42,22 @@ export interface SyncedWorkflowDto {
   version: number;
   status: ComponentStatus;
 }
+
+/** One thing wrong with a saved canvas, as the backend judges it. */
+export interface CanvasProblemDto {
+  /** backend-defined kind (`disconnected-node`, `incompatible-connection`, ...) */
+  type: string;
+  /** ready to show, names the component it is about */
+  message: string;
+  /** stops export and sync; otherwise a warning the user may confirm */
+  blocking: boolean;
+  nodeId: string | null;
+  edgeId: string | null;
+}
+
+/** What export would make of the saved canvas. */
+export interface CanvasValidationDto {
+  /** no blocking problem - export goes through */
+  exportable: boolean;
+  problems: CanvasProblemDto[];
+}

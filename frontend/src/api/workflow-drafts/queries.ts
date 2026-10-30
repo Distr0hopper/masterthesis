@@ -54,6 +54,13 @@ export const useUpdateDraft = (id: string) => {
   });
 };
 
+// a mutation, not a query: it judges the canvas as just saved, so nothing is worth caching
+export const useValidateDraft = () => {
+  return useMutation({
+    mutationFn: (id: string) => workflowDraftsService.validate(id),
+  });
+};
+
 export const useExportDraft = () => {
   return useMutation({
     mutationFn: (id: string) => workflowDraftsService.exportZip(id),

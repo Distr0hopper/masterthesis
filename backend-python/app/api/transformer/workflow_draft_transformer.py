@@ -1,14 +1,29 @@
 from app.api.dto.workflow_draft import (
+    CanvasProblemDto,
+    CanvasValidationDto,
     LinkedWorkflowDto,
     SyncedWorkflowDto,
     WorkflowDraftDetailDto,
     WorkflowDraftListItemDto,
 )
+from app.domain.canvas.validation import CanvasProblem
 from app.domain.models.component import Component, ComponentStatus
 from app.domain.models.workflow_draft import WorkflowDraft
 
 
 class WorkflowDraftTransformer:
+    @staticmethod
+    def to_validation(problems: list[CanvasProblem]) -> CanvasValidationDto:
+        return CanvasValidationDto(
+            exportable=not any(p.blocking for p in problems),
+            problems=[
+                CanvasProblemDto(
+                    type=p.type, message=p.message, blocking=p.blocking, node_id=p.node_id, edge_id=p.edge_id
+                )
+                for p in problems
+            ],
+        )
+
     @staticmethod
     def to_linked_workflow(workflow: Component | None, locked_names: set[str]) -> LinkedWorkflowDto | None:
         if workflow is None:

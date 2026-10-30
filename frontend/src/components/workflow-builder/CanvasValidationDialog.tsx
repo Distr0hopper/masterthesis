@@ -9,18 +9,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog.tsx';
-import { isBlocking, type ValidationError } from './lib/canvasValidation';
+import type { CanvasProblemDto } from '@/api/workflow-drafts';
 
 interface CanvasValidationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  errors: ValidationError[];
+  /** as the backend reported them for the saved canvas */
+  problems: CanvasProblemDto[];
   onProceed: () => void;
 }
 
-export function CanvasValidationDialog({ open, onOpenChange, errors, onProceed }: CanvasValidationDialogProps) {
-  const blocking = errors.filter(isBlocking);
-  const warnings = errors.filter((error) => !isBlocking(error));
+export function CanvasValidationDialog({ open, onOpenChange, problems, onProceed }: CanvasValidationDialogProps) {
+  const blocking = problems.filter((problem) => problem.blocking);
+  const warnings = problems.filter((problem) => !problem.blocking);
   const canProceed = blocking.length === 0;
 
   return (
@@ -36,16 +37,16 @@ export function CanvasValidationDialog({ open, onOpenChange, errors, onProceed }
         </AlertDialogHeader>
 
         <ul className="max-h-64 space-y-2 overflow-y-auto text-sm text-slate-700">
-          {blocking.map((error, index) => (
+          {blocking.map((problem, index) => (
             <li key={`blocking-${index}`} className="flex items-start gap-2">
               <X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
-              <span>{error.message}</span>
+              <span>{problem.message}</span>
             </li>
           ))}
-          {warnings.map((error, index) => (
+          {warnings.map((problem, index) => (
             <li key={`warning-${index}`} className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden />
-              <span>{error.message}</span>
+              <span>{problem.message}</span>
             </li>
           ))}
         </ul>

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.api.dto.common import ErrorResponse
 from app.api.dto.workflow_draft import (
+    CanvasValidationDto,
     SyncedWorkflowDto,
     WorkflowDraftDetailDto,
     WorkflowDraftListItemDto,
@@ -136,6 +137,19 @@ async def delete_draft(
     await service.delete_draft(draft, delete_linked_workflow)
     logger.info(f"Deleted workflow draft {draft_id}{' and its linked workflow' if delete_linked_workflow else ''}")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{draft_id}/validation", response_model=CanvasValidationDto, responses=_OWNED_RESPONSES)
+async def validate_draft(
+    draft_id: uuid.UUID,
+    current_user: Annotated[User, Depends(AuthService.get_current_user)],
+    service: Annotated[WorkflowDraftService, Depends(WorkflowDraftService.get_service)],
+) -> CanvasValidationDto:
+    """What is wrong with the saved canvas: the blocking problems /export and /sync refuse
+    over (400), and the warnings worth confirming first. The builder saves, then asks."""
+    draft = await _readable_draft(draft_id, current_user, service)
+
+    return WorkflowDraftTransformer.to_validation(await service.validate(draft))
 
 
 @router.get(

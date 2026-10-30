@@ -8,7 +8,13 @@ from fastapi import Depends
 from app.application.service.components_service import ComponentsService
 from app.application.unit_of_work import UnitOfWork
 from app.domain.compatibility.port import FormatPair, Port, data_inputs, data_outputs
-from app.domain.compatibility.port_check import PortCheck, check_ports, format_pair_for, format_pairs_between
+from app.domain.compatibility.port_check import (
+    PortCheck,
+    check_ports,
+    connection_ports,
+    format_pair_for,
+    format_pairs_between,
+)
 from app.domain.compatibility.ranking import Match, OutputFrame, match_component, rank_key
 from app.domain.models.component import Component
 from app.domain.models.user import User
@@ -60,7 +66,22 @@ class CompatibilityService:
             [c.source_component_id for c in connections] + [c.target_component_id for c in connections],
             current_user,
         )
-        resolved = [self._ports_for(connection, components) for connection in connections]
+        return await self.check_port_pairs(
+            [
+                connection_ports(
+                    components.get(c.source_component_id),
+                    c.source_port,
+                    components.get(c.target_component_id),
+                    c.target_port,
+                )
+                for c in connections
+            ]
+        )
+
+    async def check_port_pairs(self, resolved: list[tuple[Port, Port] | PortCheck]) -> list[PortCheck]:
+        """The verdict for each (source, target) pair - an entry that is already a verdict (an
+        unknown port, say) is passed through. For callers that have the components loaded
+        and decided who may see them, like the builder's export."""
         answers = await self._answer(self._questions_for(resolved))
         return [ports if isinstance(ports, PortCheck) else check_ports(*ports, answers.get) for ports in resolved]
 
@@ -98,20 +119,6 @@ class CompatibilityService:
     @staticmethod
     def _ports(component: Component) -> list[Port]:
         return [Port.of(component, p) for p in component.parameters]
-
-    def _ports_for(
-        self, connection: Connection, components: dict[uuid.UUID, Component]
-    ) -> tuple[Port, Port] | PortCheck:
-        """The source and target port, or the incompatible verdict when either doesn't exist."""
-        source_component = components.get(connection.source_component_id)
-        target_component = components.get(connection.target_component_id)
-        if source_component is None or target_component is None:
-            return PortCheck.incompatible("Unknown component - it may have been removed.")
-        source = next((p for p in self._ports(source_component) if p.name == connection.source_port), None)
-        target = next((p for p in self._ports(target_component) if p.name == connection.target_port), None)
-        if source is None or target is None:
-            return PortCheck.incompatible("Unknown port - the component may have changed.")
-        return source, target
 
     def _frames_for(self, rank_against: list[uuid.UUID], components: dict[uuid.UUID, Component]) -> list[OutputFrame]:
         """One output frame per canvas component, in `rank_against` order (newest first).

@@ -10,9 +10,20 @@ from app.application.exception.workflow_draft_exceptions import (
     ExportValidationError,
     WorkflowDraftNotFoundError,
 )
+from app.application.service.compatibility_service import CompatibilityService
 from app.application.service.components_service import ComponentsService
 from app.application.service.workflows_service import StepBinding, WorkflowsService
 from app.application.unit_of_work import UnitOfWork
+from app.domain.canvas.validation import (
+    CanvasProblem,
+    CanvasProblemType,
+    component_problems,
+    connection_problem,
+    disconnected_problems,
+    name_problems,
+    unconnected_input_problems,
+    wires,
+)
 from app.domain.composite import lifecycle
 from app.domain.composite.tree import ArchiveLayout, ConflictingTreeFileError
 from app.domain.models.component import Component, ComponentSource
@@ -58,24 +69,44 @@ class _GeneratedWorkflow:
     ports: dict[str, PortSpec]
 
 
+@dataclass(frozen=True)
+class _CheckedCanvas:
+    """A canvas and everything wrong with it. The parts export builds from are set only
+    when nothing blocks."""
+
+    problems: list[CanvasProblem]
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    #: in topological order - None when the canvas has a cycle
+    ordered_nodes: list[dict[str, Any]] | None
+    components: dict[str, Component]
+
+    @property
+    def blocking(self) -> list[CanvasProblem]:
+        return [p for p in self.problems if p.blocking]
+
+
 class WorkflowDraftService:
     def __init__(
         self,
         uow: UnitOfWork,
         components_service: ComponentsService,
         workflows_service: WorkflowsService,
+        compatibility_service: CompatibilityService,
     ):
         self.uow = uow
         self.components_service = components_service
         self.workflows_service = workflows_service
+        self.compatibility_service = compatibility_service
 
     @staticmethod
     def get_service(
         uow: Annotated[UnitOfWork, Depends(SqlUnitOfWork.get_unit_of_work)],
         components_service: Annotated[ComponentsService, Depends(ComponentsService.get_service)],
         workflows_service: Annotated[WorkflowsService, Depends(WorkflowsService.get_service)],
+        compatibility_service: Annotated[CompatibilityService, Depends(CompatibilityService.get_service)],
     ) -> "WorkflowDraftService":
-        return WorkflowDraftService(uow, components_service, workflows_service)
+        return WorkflowDraftService(uow, components_service, workflows_service, compatibility_service)
 
     async def list_my_drafts(self, user_id: uuid.UUID) -> list[WorkflowDraft]:
         return await self.uow.drafts.find_all_by_user(user_id)
@@ -175,17 +206,6 @@ class WorkflowDraftService:
                 components[raw_id] = component
         return components, missing
 
-    async def _fetch_components(self, draft: WorkflowDraft, component_ids: list[str]) -> dict[str, Component]:
-        """{component_id: Component} for every id on the canvas.
-
-        Raises ExportValidationError naming the ids that no longer resolve - a component
-        deleted since the draft was saved must fail loudly, not export a broken archive.
-        """
-        components, missing = await self._resolve_components(draft, component_ids)
-        if missing:
-            raise ExportValidationError(f"{len(missing)} component(s) on the canvas no longer exist in the repository")
-        return components
-
     @staticmethod
     def _to_port_spec(component: Component) -> PortSpec:
         # uniform over the composite: a nested workflow exposes its ports exactly like a tool
@@ -252,38 +272,66 @@ class WorkflowDraftService:
             generate_workflow_inputs_yaml(draft.name, generated.document),
         )
 
-    async def _build_workflow_document(self, draft: WorkflowDraft) -> _GeneratedWorkflow:
-        """The draft's canvas as a Workflow document, plus what it was built from. Raises
-        ExportValidationError for anything that makes it unexportable."""
+    async def validate(self, draft: WorkflowDraft) -> list[CanvasProblem]:
+        """Everything wrong with the saved canvas - the blocking problems export and sync
+        refuse over, and the warnings the builder asks the user to confirm. Asks the format
+        service about the connections, so it must not run inside a unit of work."""
+        return (await self._check_canvas(draft)).problems
+
+    async def _check_canvas(self, draft: WorkflowDraft) -> _CheckedCanvas:
         try:
             nodes, edges = parse_canvas(draft.canvas_state)
         except CanvasFormatError as err:
-            raise ExportValidationError(str(err)) from err
+            return _CheckedCanvas([CanvasProblem(CanvasProblemType.UNREADABLE_CANVAS, str(err))], [], [], None, {})
         if not nodes:
-            raise ExportValidationError("Canvas is empty")
+            # nothing else is worth reporting against an empty canvas
+            problem = CanvasProblem(CanvasProblemType.NO_NODES, "The canvas is empty. Add at least one component.")
+            return _CheckedCanvas([problem], nodes, edges, None, {})
 
-        component_ids = [node_component_id(n) for n in nodes]
-        if not all(component_ids):
-            raise ExportValidationError("One or more nodes have no linked component")
+        linked = {n["id"]: cid for n in nodes if (cid := node_component_id(n)) is not None}
+        components, _missing = await self._resolve_components(draft, list(linked.values()))
+        # node id -> its component, None for a node whose component doesn't resolve
+        node_components = {n["id"]: components.get(linked.get(n["id"], "")) for n in nodes}
 
-        components = await self._fetch_components(draft, [cid for cid in component_ids if cid is not None])
+        problems = [
+            *name_problems(draft.name),
+            *component_problems(nodes, node_components, set(linked)),
+            *disconnected_problems(nodes, edges, node_components),
+        ]
+        ordered_nodes: list[dict[str, Any]] | None
+        try:
+            ordered_nodes = topological_sort(nodes, edges)
+        except CanvasCycleError as err:
+            ordered_nodes = None
+            problems.append(CanvasProblem(CanvasProblemType.CYCLE, str(err)))
+
+        canvas_wires = wires(nodes, edges, node_components)
+        checks = await self.compatibility_service.check_port_pairs([w.ports for w in canvas_wires])
+        problems += [p for w, c in zip(canvas_wires, checks, strict=True) if (p := connection_problem(w, c))]
+        problems += unconnected_input_problems(nodes, edges, node_components)
+        return _CheckedCanvas(problems, nodes, edges, ordered_nodes, components)
+
+    async def _build_workflow_document(self, draft: WorkflowDraft) -> _GeneratedWorkflow:
+        """The draft's canvas as a Workflow document, plus what it was built from. Raises
+        ExportValidationError when validate finds anything blocking - a canvas written
+        straight through the API gets no further than one from the builder."""
+        checked = await self._check_canvas(draft)
+        if checked.blocking or checked.ordered_nodes is None:
+            raise ExportValidationError(" ".join(p.message for p in checked.blocking))
+
+        components = checked.components
         for component in components.values():
             await self.components_service.load_tree(component)
         ports = {cid: self._to_port_spec(component) for cid, component in components.items()}
 
-        try:
-            ordered_nodes = topological_sort(nodes, edges)
-        except CanvasCycleError as err:
-            raise ExportValidationError(str(err)) from err
-
         document = build_workflow_document(
             workflow_name=draft.name,
-            ordered_nodes=ordered_nodes,
-            edges=edges,
+            ordered_nodes=checked.ordered_nodes,
+            edges=checked.edges,
             ports=ports,
             has_subworkflows=any(c.is_workflow for c in components.values()),
         )
-        return _GeneratedWorkflow(document, ordered_nodes, components, ports)
+        return _GeneratedWorkflow(document, checked.ordered_nodes, components, ports)
 
     async def sync_to_my_components(self, draft: WorkflowDraft) -> Component:
         """Mirror the draft's generated archive into the user's My Components list.

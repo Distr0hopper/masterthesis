@@ -51,6 +51,7 @@ async def test_someone_elses_canvas_is_404_on_every_route(client: httpx.AsyncCli
         ("GET", path, None),
         ("PUT", path, body),
         ("DELETE", path, None),
+        ("GET", f"{path}/validation", None),
         ("GET", f"{path}/export", None),
         ("GET", f"{path}/export/inputs", None),
         ("POST", f"{path}/sync", None),
@@ -270,6 +271,84 @@ async def test_someone_elses_draft_on_a_canvas_counts_as_missing(
         assert "secret" not in response.text
 
     # the owner's own canvas runs it fine
-    own = WorkflowDraft(name="own", canvas_state=canvas(public, secret, wired=False), created_by_id=owner.id)
+    own = WorkflowDraft(name="own", canvas_state=canvas(secret), created_by_id=owner.id)
     await save(sessions, own)
     assert (await client.get(f"/workflow-drafts/{own.id}/export", headers=bearer(owner))).status_code == 200
+
+
+def validation_of(response: httpx.Response) -> list[tuple[str, bool]]:
+    return [(p["type"], p["blocking"]) for p in response.json()["problems"]]
+
+
+async def test_validation_reports_blocking_problems_and_warnings(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    source, sink = pipeline_tools(owner)
+    island = tool("island", owner)
+    draft = WorkflowDraft(
+        name="untitled-workflow", canvas_state=canvas(sink, source, island, wired=False), created_by_id=owner.id
+    )
+    await save(sessions, owner, source, sink, island, draft)
+
+    response = await client.get(f"/workflow-drafts/{draft.id}/validation", headers=bearer(owner))
+
+    assert response.status_code == 200
+    assert response.json()["exportable"] is False
+    assert validation_of(response) == [
+        ("default-name", False),
+        ("disconnected-node", True),
+        ("disconnected-node", True),
+        ("disconnected-node", True),
+        ("unconnected-input", False),
+    ]
+    assert response.json()["problems"][1]["nodeId"] == "n0"
+    assert '"clean-tracks" is not connected' in response.json()["problems"][1]["message"]
+
+
+async def test_a_canvas_with_only_warnings_exports(client: httpx.AsyncClient, sessions: SessionFactory) -> None:
+    owner = user()
+    source, sink = pipeline_tools(owner)
+    draft = WorkflowDraft(name="untitled-workflow", canvas_state=canvas(source, sink), created_by_id=owner.id)
+    await save(sessions, owner, source, sink, draft)
+
+    validation = await client.get(f"/workflow-drafts/{draft.id}/validation", headers=bearer(owner))
+    # neither port declares a format - allowed, but flagged
+    assert validation_of(validation) == [("default-name", False), ("unverified-connection", False)]
+    assert validation.json()["exportable"] is True
+    assert (await client.get(f"/workflow-drafts/{draft.id}/export", headers=bearer(owner))).status_code == 200
+
+
+async def test_an_incompatible_connection_blocks_export_and_sync(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    source = tool("read-tracks", owner, ports=(port("out", ParameterDirection.OUTPUT),))
+    # File cannot feed File[] - a canvas written straight through the API, the builder never draws it
+    sink = tool("merge-tracks", owner, ports=(port("in", ParameterDirection.INPUT, cwl_type="File[]"),))
+    draft = WorkflowDraft(name="Merge", canvas_state=canvas(source, sink), created_by_id=owner.id)
+    await save(sessions, owner, source, sink, draft)
+
+    validation = await client.get(f"/workflow-drafts/{draft.id}/validation", headers=bearer(owner))
+    assert validation_of(validation) == [("incompatible-connection", True)]
+    assert validation.json()["problems"][0]["edgeId"] == "e0"
+
+    for method, route in (("GET", "export"), ("GET", "export/inputs"), ("POST", "sync")):
+        response = await client.request(method, f"/workflow-drafts/{draft.id}/{route}", headers=bearer(owner))
+        assert response.status_code == 400, route
+        assert "Incompatible types" in response.json()["detail"], route
+
+
+async def test_a_connection_to_an_unknown_port_blocks_export(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    source, sink = pipeline_tools(owner)
+    state = json.loads(canvas(source, sink))
+    state["edges"][0]["targetHandle"] = "renamed"
+    draft = WorkflowDraft(name="Stale", canvas_state=json.dumps(state), created_by_id=owner.id)
+    await save(sessions, owner, source, sink, draft)
+
+    response = await client.get(f"/workflow-drafts/{draft.id}/export", headers=bearer(owner))
+    assert response.status_code == 400
+    assert "Unknown port" in response.json()["detail"]

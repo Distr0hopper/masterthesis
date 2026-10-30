@@ -97,18 +97,25 @@ test('a workflow drawn on the canvas is saved as a draft and exported as a runna
   await expect(page.getByText(`Track pipeline ${stamp}`).first()).toBeVisible();
 });
 
-test('an unnamed canvas is not exported', async ({ page }) => {
+test('a canvas with an island is not exported', async ({ page }) => {
   await signUp(page);
-  const tool = await publishedTool(page, `lonely-${Date.now()}`);
+  const stamp = Date.now();
+  const lonely = await publishedTool(page, `lonely-${stamp}`);
+  const other = await publishedTool(page, `other-${stamp}`);
 
   await page.goto('/builder/new');
-  await dropOnCanvas(page, tool.name, 300, 200);
+  await dropOnCanvas(page, lonely.name, 60, 150);
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /zoom out/i }).click();
+  await settled(page);
+  await dropOnCanvas(page, other.name, 700, 150);
   await page.getByRole('button', { name: 'Export' }).click();
   await page.getByRole('menuitem').first().click();
 
-  // a blocking error, not a warning - there is no way past it but naming the workflow
+  // the backend's verdict on the saved canvas: a blocking error, not a warning - there is
+  // no way past it but connecting the nodes. The default name is only a warning beside it
   const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toContainText(/name/i);
+  await expect(dialog).toContainText(`"${lonely.name}" is not connected to any other component`);
+  await expect(dialog).toContainText('untitled-workflow');
   await expect(dialog.getByRole('button', { name: 'Export anyway' })).toHaveCount(0);
 });
 

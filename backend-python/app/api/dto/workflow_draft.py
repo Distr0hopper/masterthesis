@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import Field
 
 from app.api.dto.base import CamelModel
+from app.domain.canvas.validation import CanvasProblemType
 from app.domain.models.component import ComponentStatus
 
 MAX_NAME_LENGTH = 200
@@ -63,3 +64,21 @@ class SyncedWorkflowDto(CamelModel):
     step_count: int
     version: int
     status: ComponentStatus
+
+
+class CanvasProblemDto(CamelModel):
+    type: CanvasProblemType
+    #: ready-to-show, naming the component it is about
+    message: str
+    #: blocking problems stop export and sync; the rest are warnings to confirm
+    blocking: bool
+    node_id: str | None = None
+    edge_id: str | None = None
+
+
+class CanvasValidationDto(CamelModel):
+    """What export would make of the saved canvas - the builder shows it before downloading."""
+
+    #: no blocking problem - export and sync go through
+    exportable: bool
+    problems: list[CanvasProblemDto]

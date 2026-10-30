@@ -1,5 +1,6 @@
 import { apiClient } from '../client';
 import type {
+  CanvasValidationDto,
   SyncedWorkflowDto,
   WorkflowDraftDetailDto,
   WorkflowDraftListItemDto,
@@ -30,6 +31,11 @@ export const workflowDraftsService = {
   delete(id: string, deleteLinkedWorkflow = false): Promise<void> {
     const query = deleteLinkedWorkflow ? '?deleteLinkedWorkflow=true' : '';
     return apiClient.delete(`${ENDPOINT}/${id}${query}`);
+  },
+
+  /** The backend's verdict on the saved canvas - export refuses exactly its blocking problems. */
+  validate(id: string): Promise<CanvasValidationDto> {
+    return apiClient.get(`${ENDPOINT}/${id}/validation`);
   },
 
   // getBlob, not a window.location navigation: the endpoint needs the Authorization

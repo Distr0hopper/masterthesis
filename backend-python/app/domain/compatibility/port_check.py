@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.domain.compatibility.port import FormatLookup, FormatPair, Port, no_lookup
+from app.domain.models.component import Component
 from app.domain.models.parameter import ParameterDirection
 
 
@@ -132,6 +133,19 @@ def check_ports(source: Port, target: Port, lookup: FormatLookup = no_lookup) ->
     if answer:
         return PortCheck.compatible()
     return PortCheck.incompatible(f"Incompatible formats - {source.display_type} cannot feed {target.display_type}")
+
+
+def connection_ports(
+    source: Component | None, source_port: str | None, target: Component | None, target_port: str | None
+) -> tuple[Port, Port] | PortCheck:
+    """The two ports a connection joins, or the incompatible verdict when either doesn't exist."""
+    if source is None or target is None:
+        return PortCheck.incompatible("Unknown component - it may have been removed.")
+    source_match = next((p for p in source.parameters if p.name == source_port), None)
+    target_match = next((p for p in target.parameters if p.name == target_port), None)
+    if source_match is None or target_match is None:
+        return PortCheck.incompatible("Unknown port - the component may have changed.")
+    return Port.of(source, source_match), Port.of(target, target_match)
 
 
 def format_pairs_between(outputs: list[Port], inputs: list[Port]) -> set[FormatPair]:

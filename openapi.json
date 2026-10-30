@@ -2846,6 +2846,75 @@
         }
       }
     },
+    "/workflow-drafts/{draft_id}/validation": {
+      "get": {
+        "tags": [
+          "workflow-drafts"
+        ],
+        "summary": "Validate Draft",
+        "description": "What is wrong with the saved canvas: the blocking problems /export and /sync refuse\nover (400), and the warnings worth confirming first. The builder saves, then asks.",
+        "operationId": "validate_draft_workflow_drafts__draft_id__validation_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasValidationDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Draft does not exist, or is not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workflow-drafts/{draft_id}/export": {
       "get": {
         "tags": [
@@ -3182,6 +3251,88 @@
           "expiresIn"
         ],
         "title": "AuthResponseDto"
+      },
+      "CanvasProblemDto": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/CanvasProblemType"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking"
+          },
+          "nodeId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nodeid"
+          },
+          "edgeId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edgeid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "message",
+          "blocking"
+        ],
+        "title": "CanvasProblemDto"
+      },
+      "CanvasProblemType": {
+        "type": "string",
+        "enum": [
+          "unreadable-canvas",
+          "no-nodes",
+          "unresolved-component",
+          "missing-component",
+          "cycle",
+          "disconnected-node",
+          "incompatible-connection",
+          "unverified-connection",
+          "unconnected-input",
+          "default-name"
+        ],
+        "title": "CanvasProblemType"
+      },
+      "CanvasValidationDto": {
+        "properties": {
+          "exportable": {
+            "type": "boolean",
+            "title": "Exportable"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasProblemDto"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exportable",
+          "problems"
+        ],
+        "title": "CanvasValidationDto",
+        "description": "What export would make of the saved canvas - the builder shows it before downloading."
       },
       "CompatibilityRequestDto": {
         "properties": {

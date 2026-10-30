@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime
 
 from app.application.exception.workflow_draft_exceptions import ExportValidationError
+from app.application.service.compatibility_service import CompatibilityService
 from app.application.service.components_service import ComponentsService
 from app.application.service.workflow_draft_service import WorkflowDraftService
 from app.domain.models.component import Component, ComponentKind, ComponentStatus
@@ -15,6 +16,7 @@ from app.domain.models.workflow import Workflow
 from app.domain.models.workflow_draft import WorkflowDraft
 from app.domain.models.workflow_step import StepMatchStatus, WorkflowStep
 from tests.application.fake_unit_of_work import FakeUnitOfWork
+from tests.conftest import OfflineFormatService
 
 OWNER = uuid.uuid4()
 STRANGER = uuid.uuid4()
@@ -244,7 +246,9 @@ def test_deletion_impact_names_only_what_the_deleter_may_see() -> None:
 
 
 def draft_service(components: list[Component]) -> WorkflowDraftService:
-    return WorkflowDraftService(FakeUnitOfWork(components=FakeComponentsRepository(components)), None, None)  # type: ignore[arg-type]
+    uow = FakeUnitOfWork(components=FakeComponentsRepository(components))
+    compatibility = CompatibilityService(uow, OfflineFormatService())  # type: ignore[arg-type]
+    return WorkflowDraftService(uow, None, None, compatibility)  # type: ignore[arg-type]
 
 
 def test_missing_component_ids_lists_only_deleted_components() -> None:

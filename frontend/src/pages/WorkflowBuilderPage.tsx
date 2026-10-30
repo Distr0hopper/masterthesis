@@ -25,7 +25,6 @@ import {
   parseCanvasState,
   serializeCanvasState,
 } from '@/components/workflow-builder/lib/canvasState';
-import { validateCanvas, type ValidationError } from '@/components/workflow-builder/lib/canvasValidation';
 import { downloadBlob } from '@/lib/download';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import {
@@ -34,7 +33,10 @@ import {
   useExportDraftInputs,
   useSyncDraftToMyComponents,
   useUpdateDraft,
+  useValidateDraft,
   useWorkflowDraft,
+  type CanvasProblemDto,
+  type CanvasValidationDto,
 } from '@/api/workflow-drafts';
 import type { ComponentEdgeData, ComponentFlowNode } from '@/components/workflow-builder/types';
 import { getErrorMessage } from '@/lib/errors';
@@ -65,12 +67,18 @@ function WorkflowBuilder() {
   const { mutateAsync: exportDraft, isPending: isExporting } = useExportDraft();
   const { mutateAsync: exportDraftInputs, isPending: isExportingInputs } = useExportDraftInputs();
   const { mutateAsync: syncToMyComponents } = useSyncDraftToMyComponents();
+  const { mutateAsync: validateDraft, isPending: isValidating } = useValidateDraft();
 
   // components the backend reports as deleted - refreshed from every draft response, so a
   // component deleted while the builder is open is flagged on the next save
   const [missingComponentIds, setMissingComponentIds] = useState<ReadonlySet<string>>(() => new Set());
 
-  const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
+  // what the backend found wrong with the canvas just saved, and what "Export anyway" runs
+  const [validation, setValidation] = useState<{ problems: CanvasProblemDto[]; proceed: () => void }>({
+    problems: [],
+    proceed: () => {},
+  });
+  // kept apart from `validation`, so the dialog keeps its content while it animates closed
   const [validationOpen, setValidationOpen] = useState(false);
 
   // Restore once per draft. The query is staleTime: Infinity, but a re-render must not
@@ -127,7 +135,6 @@ function WorkflowBuilder() {
     () => [...new Set(displayNodes.filter((n) => n.data.missing).map((n) => n.data.label))],
     [displayNodes],
   );
-  const hasMissingNodes = displayNodes.some((n) => n.data.missing);
 
   // the palette ranks against every canvas node's component, most recently added first.
   // Joined into a key so dragging a node (a new `nodes` array, same components) doesn't
@@ -334,58 +341,70 @@ function WorkflowBuilder() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [isDirty]);
 
-  const runExport = useCallback(async () => {
+  /**
+   * Save, then let the backend judge the saved canvas - it decides what blocks an export
+   * and what is only worth a warning, and refuses the export itself by the same rules.
+   * Null when either request failed (already toasted).
+   */
+  const saveAndValidate = useCallback(async (): Promise<{ id: string; verdict: CanvasValidationDto } | null> => {
     try {
       const { id } = await persist();
-      const { blob, filename } = await exportDraft(id);
-      downloadBlob(filename, blob);
-      toast.success('Workflow exported.');
+      return { id, verdict: await validateDraft(id) };
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Could not export this workflow.'));
+      toast.error(getErrorMessage(error, 'Could not check this workflow.'));
+      return null;
     }
-  }, [persist, exportDraft]);
+  }, [persist, validateDraft]);
 
-  const guard = useCallback(
-    (run: () => void) => {
-      const errors = validateCanvas(nodes, edges, workflowName, missingComponentIds);
-      if (errors.length === 0) {
-        run();
-        return;
+  const runExport = useCallback(
+    async (id: string) => {
+      try {
+        const { blob, filename } = await exportDraft(id);
+        downloadBlob(filename, blob);
+        toast.success('Workflow exported.');
+      } catch (error) {
+        toast.error(getErrorMessage(error, 'Could not export this workflow.'));
       }
-      setValidationErrors(errors);
-      setValidationOpen(true);
     },
-    [nodes, edges, workflowName, missingComponentIds],
+    [exportDraft],
   );
 
-  const handleExport = useCallback(() => guard(() => void runExport()), [guard, runExport]);
+  const handleExport = useCallback(async () => {
+    const checked = await saveAndValidate();
+    if (!checked) return;
+    const { id, verdict } = checked;
+    if (verdict.problems.length === 0) {
+      await runExport(id);
+      return;
+    }
+    setValidation({ problems: verdict.problems, proceed: () => void runExport(id) });
+    setValidationOpen(true);
+  }, [saveAndValidate, runExport]);
 
-  // no full validation dialog here: its main warning - "this input will become an input of the
-  // whole workflow" - is exactly what this file is for. An empty canvas or a cycle is still
-  // rejected by the backend and shown as a toast.
+  // only blocking problems stop this one: its main warning - "this input will become an
+  // input of the whole workflow" - is exactly what this file is for
   const handleExportInputs = useCallback(async () => {
-    if (hasMissingNodes) {
-      // the only check worth the dialog here: the backend would reject the export anyway
-      setValidationErrors(
-        validateCanvas(nodes, edges, workflowName, missingComponentIds).filter((e) => e.type === 'missing_component'),
-      );
+    const checked = await saveAndValidate();
+    if (!checked) return;
+    const { id, verdict } = checked;
+    if (!verdict.exportable) {
+      setValidation({ problems: verdict.problems.filter((problem) => problem.blocking), proceed: () => {} });
       setValidationOpen(true);
       return;
     }
     try {
-      const { id } = await persist();
       const { blob, filename } = await exportDraftInputs(id);
       downloadBlob(filename, blob);
       toast.success('inputs.yaml exported.');
     } catch (error) {
       toast.error(getErrorMessage(error, 'Could not export the inputs of this workflow.'));
     }
-  }, [hasMissingNodes, nodes, edges, workflowName, missingComponentIds, persist, exportDraftInputs]);
+  }, [saveAndValidate, exportDraftInputs]);
 
   const handleProceedAnyway = useCallback(() => {
     setValidationOpen(false);
-    void runExport();
-  }, [runExport]);
+    validation.proceed();
+  }, [validation]);
 
   return (
     <ReactFlowProvider>
@@ -395,10 +414,10 @@ function WorkflowBuilder() {
           onWorkflowNameChange={setWorkflowName}
           onSave={() => void handleSave()}
           isSaving={isCreating || isUpdating}
-          onExport={handleExport}
-          isExporting={isExporting}
+          onExport={() => void handleExport()}
+          isExporting={isExporting || isValidating}
           onExportInputs={() => void handleExportInputs()}
-          isExportingInputs={isExportingInputs}
+          isExportingInputs={isExportingInputs || isValidating}
           updatedAt={draft?.updatedAt ?? null}
           isDirty={isDirty}
           linkedWorkflow={draft?.linkedWorkflow ?? null}
@@ -439,7 +458,7 @@ function WorkflowBuilder() {
       <CanvasValidationDialog
         open={validationOpen}
         onOpenChange={setValidationOpen}
-        errors={validationErrors}
+        problems={validation.problems}
         onProceed={handleProceedAnyway}
       />
       <UnsavedChangesDialog

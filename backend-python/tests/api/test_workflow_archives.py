@@ -13,9 +13,10 @@ import pytest
 import yaml
 
 from app.domain.models.component import ComponentStatus
+from app.domain.models.parameter import ParameterDirection
 from app.domain.models.workflow_draft import WorkflowDraft
 from tests.conftest import SessionFactory
-from tests.db_factories import TOOL_CWL, bearer, save, tool, user, workflow
+from tests.db_factories import TOOL_CWL, bearer, port, save, tool, user, workflow
 
 pytestmark = pytest.mark.anyio
 
@@ -77,14 +78,18 @@ async def test_a_canvas_running_a_workflow_exports_it_in_its_own_folder(
     clean = tool("clean", owner)
     inner = workflow("inner", owner, clean)
     inner.cwl_content = pipeline("clean")
-    other = tool("other", owner)
+    inner.parameters = [port("in", ParameterDirection.INPUT)]
+    other = tool("other", owner, ports=(port("out", ParameterDirection.OUTPUT),))
     await save(sessions, owner, clean, other)
     await save(sessions, inner)
     nodes = [
         {"id": f"n{i}", "position": {"x": i * 200, "y": 0}, "data": {"componentId": str(c.id)}}
         for i, c in enumerate((other, inner))
     ]
-    draft = WorkflowDraft(name="Outer", canvas_state=json.dumps({"nodes": nodes, "edges": []}), created_by_id=owner.id)
+    edges = [{"id": "e0", "source": "n0", "target": "n1", "sourceHandle": "out", "targetHandle": "in"}]
+    draft = WorkflowDraft(
+        name="Outer", canvas_state=json.dumps({"nodes": nodes, "edges": edges}), created_by_id=owner.id
+    )
     await save(sessions, draft)
 
     response = await client.get(f"/workflow-drafts/{draft.id}/export", headers=bearer(owner))

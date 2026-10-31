@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from urllib.parse import quote
 
 import yaml
+
+# Where the SDK's getAuxiliaryFilePath() falls back to the files an app bundles: the
+# USER_APP_FILE_HOME_DIR that cwl-wrapper.sh sets, plus the SDK's default "/provided-app-files/"
+PROVIDED_APP_FILES_DIR = "/home/moveapps/co-pilot-r/data/auxiliary/user-files/provided-app-files"
 
 # ---------------------------------------------------------------------------
 # Type mapping
@@ -64,7 +69,13 @@ def _make_dumper() -> type[yaml.Dumper]:
 # ---------------------------------------------------------------------------
 
 
-def generate_dockerfile_content(wrapper_image: str, raw_base_url: str, r_packages: list[str] | None = None) -> str:
+def generate_dockerfile_content(
+    wrapper_image: str,
+    raw_base_url: str,
+    r_packages: list[str] | None = None,
+    provided_files: list[tuple[str, str]] | None = None,
+) -> str:
+    """provided_files: (path in the repository, path below PROVIDED_APP_FILES_DIR) per file."""
     lines = [f"FROM --platform=linux/amd64 {wrapper_image}", ""]
     if r_packages:
         pkg_vec = ", ".join(f'"{p}"' for p in r_packages)
@@ -86,6 +97,14 @@ def generate_dockerfile_content(wrapper_image: str, raw_base_url: str, r_package
         "RUN chmod o+r /home/moveapps/co-pilot-r/RFunction.R",
         "",
     ]
+    if provided_files:
+        # MoveApps bundles them with the app (appspec.json providedAppFiles); the JSON form
+        # of ADD keeps file names with spaces intact
+        for source, target in provided_files:
+            url = f"{raw_base_url}/{quote(source)}"
+            lines.append(f'ADD --chown=moveapps:staff ["{url}", "{PROVIDED_APP_FILES_DIR}/{target}"]')
+        # cwltool runs the container as the host user, so the files must be world-readable
+        lines += [f"RUN chmod -R o+rX {PROVIDED_APP_FILES_DIR}", ""]
     return "\n".join(lines)
 
 

@@ -1,10 +1,10 @@
 # Evaluation: Automatisches Packaging der MoveApps aus github.com/movestore
 
-Wie viele MoveApps lassen sich mit dem Packager automatisch als CWL-Tool verpacken, und wie viele laufen danach tatsächlich? Gemessen über **alle** Repositories der Organisation `movestore`, Stand 27./28.10.2026.
+Wie viele MoveApps lassen sich mit dem Packager automatisch als CWL-Tool verpacken, und wie viele laufen danach tatsächlich? Gemessen über **alle** Repositories der Organisation `movestore`, Stand 27.–31.10.2026.
 
 - **Skript:** `automated-packaging/evaluation/evaluate_movestore.py` (für den Anhang)
 - **Ergebnisse:** `automated-packaging/evaluation/output/` – `summary.md` und `results.csv` pro Stand, Logs pro App unter `apps/<repo>/`
-- **Stände:** `baseline/` (vor den Korrekturen), `after-ac/` (nach A und C), Wurzelverzeichnis (nach A, B und C)
+- **Stände:** `baseline/` (vor den Korrekturen), `after-ac/` (nach A und C), `after-abc/` (nach A, B und C), Wurzelverzeichnis (nach A–D)
 
 ---
 
@@ -46,16 +46,16 @@ Netzwerkfehler gegenüber GitHub werden wiederholt und nie als Ergebnis einer Ap
 
 ## 3. Ergebnis
 
-Die erste Messung hat drei Schwächen des Packagers aufgedeckt (A–C, Abschnitt 4). Nach deren Behebung wurde neu gemessen.
+Die erste Messung hat drei Schwächen des Packagers aufgedeckt (A–C, Abschnitt 4). Nach deren Behebung wurde neu gemessen. D kam später dazu, als eine App für die Case Study laufen musste (`case-study.md`). Nach D wurden nur die 9 Apps neu gemessen, die `providedAppFiles` deklarieren. Für alle anderen erzeugt der Packager dasselbe Dockerfile wie vorher.
 
-| Stufe (88 R-Function-Apps) | vorher | nach A+C | nach A+B+C |
-| --- | ---: | ---: | ---: |
-| paketiert (CWL erzeugt) | 74 (84,1 %) | 78 (88,6 %) | **78 (88,6 %)** |
-| Image gebaut | 74 (84,1 %) | 78 (88,6 %) | **71 (80,7 %)** |
-| erfolgreich gelaufen | 27 (30,7 %) | 28 (31,8 %) | **28 (31,8 %)** |
-| Build-Zeit aller Images | 47 min | – | 9 min |
+| Stufe (88 R-Function-Apps) | vorher | nach A+C | nach A+B+C | nach A–D |
+| --- | ---: | ---: | ---: | ---: |
+| paketiert (CWL erzeugt) | 74 (84,1 %) | 78 (88,6 %) | 78 (88,6 %) | **77 (87,5 %)** |
+| Image gebaut | 74 (84,1 %) | 78 (88,6 %) | 71 (80,7 %) | **70 (79,5 %)** |
+| erfolgreich gelaufen | 27 (30,7 %) | 28 (31,8 %) | 28 (31,8 %) | **29 (33,0 %)** |
+| Build-Zeit aller Images | 47 min | – | 9 min | – |
 
-Dass im Stand „vorher“ jedes paketierte Image gebaut wurde, war ein Messfehler des Packagers und kein gutes Zeichen. Fehlgeschlagene Paketinstallationen fielen erst zur Laufzeit auf (siehe B). Der Rückgang bei „Image gebaut“ nach B ist deshalb gewollt: Die Fehler landen jetzt dort, wo sie entstehen.
+Dass im Stand „vorher“ jedes paketierte Image gebaut wurde, war ein Messfehler des Packagers und kein gutes Zeichen. Fehlgeschlagene Paketinstallationen fielen erst zur Laufzeit auf (siehe B). Der Rückgang bei „Image gebaut“ nach B ist deshalb gewollt: Die Fehler landen jetzt dort, wo sie entstehen. Dasselbe gilt für den Rückgang bei „paketiert“ nach D: `Y2Y_road_interaction` deklariert eine Datei, die es im Repository nicht gibt, und scheitert jetzt beim Paketieren statt erst zur Laufzeit.
 
 ---
 
@@ -97,30 +97,61 @@ Bedingung für jede Korrektur: Sie muss allgemein sein, also jede App betreffen 
 - **Ergebnis:** Alle 4 Apps lassen sich paketieren. `pretty-units` läuft erfolgreich, die drei `ctmmMoveApp_*` scheitern zur Laufzeit am Datenmodell.
 - **Code:** `github.py` (`fetch_repo`)
 
+### D. Mitgelieferte Dateien (`providedAppFiles`)
+
+- **Problem:** Laut `developer_README.md` des offiziellen Templates `Template_R_Function_App` besteht das Bundle einer MoveApp aus drei Teilen:
+  1. `RFunction.R`,
+  2. allem unter `src/app/`,
+  3. allen Dateien und Verzeichnissen, die die `appspec.json` unter `providedAppFiles` deklariert (`{settingId, from}`).
+
+  Das Template enthält `providedAppFiles` seit 21.06.2023. Das SDK sucht diese Dateien in `getAuxiliaryFilePath()` unter `$USER_APP_FILE_HOME_DIR/provided-app-files/<settingId>/`. Der Packager übernahm nur `RFunction.R`. `write-shapefile` liest dort eine Tabelle mit Kurznamen für Movebank-Attribute, weil Spaltennamen in Shapefiles höchstens 10 Zeichen lang sein dürfen. Ohne die Tabelle bekam die App `NULL` und brach in `read.csv()` ab.
+- **Lösung:**
+  - Der Packager löst jeden Eintrag aus `providedAppFiles` am gepinnten Commit gegen den Dateibaum des Repositorys auf. Eine Datei bleibt eine Datei, ein Verzeichnis wird zu allen Dateien darin.
+  - Jede Datei kommt per `ADD` an die Stelle, an der das SDK sucht.
+  - Nennt ein Eintrag einen Pfad, den es im Repository nicht gibt, bricht das Paketieren mit einer Meldung ab. Die App würde die Datei sonst erst zur Laufzeit vermissen.
+- **Ergebnis:** 9 von 88 Apps deklarieren `providedAppFiles`, wirksam ist die Korrektur bei einer:
+
+  | App | Ergebnis |
+  | --- | --- |
+  | `write-shapefile` | **läuft jetzt** |
+  | `Y2Y_road_interaction` | scheitert beim Paketieren statt zur Laufzeit: Die deklarierte Datei fehlt |
+  | `app-setting-showcase`, `blank_R_template`, `Road_Intersection_fromFile` | unverändert. Sie lesen ihre Dateien über `getAppFilePath()` (Abschnitt 5.4) |
+  | `Add_Corine_Landcover2018` | unverändert. Deklariert ist nur die `.dbf`, das Corine-Raster, das die App ebenfalls liest, ist nicht im Repository |
+  | `group_proximity` | unverändert. Liest die Datei gar nicht und hat einen Syntaxfehler |
+  | `plot_on_costum_basemap` | unverändert, deklariert eine leere Liste und läuft |
+  | `Add_Elevation` | unverändert, ungültige `appspec.json` |
+
+  Die Korrektur folgt dem dokumentierten Format, nicht der Häufigkeit. Dass sie derzeit nur eine App rettet, ist ein Ergebnis und kein Gegenargument.
+- **Nicht übernommen:** `src/app/`. Keine der 87 erreichbaren R-Apps hat dort Dateien (`ctmmMoveApp_modelselection` war am 31.10. nicht mehr erreichbar). Das ist eine bekannte Lücke gegenüber dem Format, die aktuell keine App betrifft.
+- **Code:** `github.py` (`_resolve_provided_files`), `generators.py` (`generate_dockerfile_content`, `PROVIDED_APP_FILES_DIR`)
+
 ---
 
-## 5. Warum die übrigen 60 Apps nicht laufen
+## 5. Warum die übrigen 59 Apps nicht laufen
 
 Die Zuordnung basiert auf der Fehlermeldung jeder App (`summary.md`, Abschnitt „Failures“). Die Kategorien in 5.3 sind aus den Meldungen abgeleitet und nicht für jede App einzeln im Code nachvollzogen.
 
 | Ursache | Apps | Verantwortung |
 | --- | ---: | --- |
 | `appspec.json` ist kein gültiges JSON | 10 | Repository |
+| deklarierte `providedAppFiles` fehlen im Repository | 1 | Repository |
 | R-Paket nicht mehr auf CRAN | 4 | Repository (veraltete Abhängigkeit) |
 | Binärpaket braucht fehlende Systembibliothek (`keyring`) | 3 | Grenze des Packagers |
 | Abhängigkeit nicht in `appspec.json` deklariert | 3 | Repository |
-| Datei-Setting bzw. nicht existierende SDK-Funktion `getAppFilePath()` | 4 | Grenze des Packagers / Repository |
+| Für ein älteres SDK geschrieben (`getAppFilePath()`) | 3 | Repository (veraltetes SDK) |
 | Erwartet altes Datenmodell (`MoveStack`, `telemetry`) statt `move2` | 21 | Testbedingung / App |
-| Setting ohne sinnvollen Default bzw. fehlende Eingabe | 7 | Testbedingung |
+| Setting ohne sinnvollen Default bzw. fehlende Eingabe | 6 | Testbedingung |
 | Braucht Zugangsdaten oder Internet | 2 | Testbedingung |
 | Sonstige Fehler in der App | 6 | App |
-| **gesamt** | **60** | |
+| **gesamt** | **59** | |
 
-### 5.1 Ungültige `appspec.json` (10, Paketieren)
+### 5.1 Fehler in der `appspec.json` (11, Paketieren)
 
 `Add_Elevation`, `cloud-provider-download`, `Convert-Times-1`, `Daily-Rest-Sites`, `KML-output`, `move2TOtelemetry`, `moveStack2telemetry`, `Speed-Direction-Plots`, `Split-by-Time-Interval`, `stopovers`.
 
 Meist ist es ein Komma nach dem letzten Element einer Liste oder eines Objekts (`},\n]`), was JSON nach RFC 8259 verbietet. Der R-Parser von MoveApps (`jsonlite`) ist nachsichtiger, deshalb fällt das dort nicht auf. Ein nachsichtiger Parser im Packager wurde bewusst nicht eingebaut: Er würde Dateien akzeptieren, die nicht dem Format entsprechen.
+
+Dazu kommt seit D `Y2Y_road_interaction`: Die App deklariert `providedAppFiles` unter `provided-app-files/road_files/`, die Dateien liegen aber unter `files_move1/provided-app-files/road_files/`.
 
 ### 5.2 Abhängigkeiten (10)
 
@@ -150,20 +181,17 @@ Betroffen sind: `ColoringLocationsAnnotateCtmm`, `ctmmMoveApp_akdepop`, `ctmmMov
 
 Auf MoveApps deklariert jede App ihren Eingabetyp (`MoveStack`, `move2_loc`, `telemetry`, …). Die Plattform reicht ihr nur passende Daten weiter. Diese Typangabe steht aber **nicht** in `appspec.json`, sondern nur in der Plattform. Der Packager kann sie deshalb nicht übernehmen, und die Evaluation gibt allen Apps denselben `move2`-Datensatz. Diese Fehlschläge zeigen also vor allem, dass die Apps einen anderen Eingabetyp erwarten, und kaum Schwächen des Packagers. Mit einem passenden Datensatz pro Eingabetyp liefe ein Teil davon vermutlich.
 
-### 5.4 Datei-Settings und `getAppFilePath()` (4, Laufzeit)
+### 5.4 Altes SDK (`getAppFilePath()`) und Datei-Settings (3, Laufzeit)
 
-`app-setting-showcase`, `blank_R_template`, `Road_Intersection_fromFile`, `Y2Y_road_interaction` rufen `getAppFilePath()` auf. Diese Funktion gibt es im öffentlichen MoveApps-SDK nicht: Weder die Version 1.0.1 im Wrapper-Image noch die aktuelle 1.2.0 auf GitHub enthält sie, dort heißt die Funktion `getAuxiliaryFilePath()`.
+`app-setting-showcase`, `blank_R_template` und `Road_Intersection_fromFile` rufen `getAppFilePath()` auf. Die Funktion gehörte zum Setting-Typ `LOCAL_FILE`. MoveApps hat beide abgekündigt und mit SDK 1.0.0 entfernt (Commit `2fda29d` vom 08.10.2025 in `moveapps-sdk-r-package`). Ersatz ist `USER_FILE` mit `getAuxiliaryFilePath()`. Das Wrapper-Image enthält SDK 1.0.1. Die drei Apps sind also für ein älteres SDK geschrieben. Das ist ein Versionskonflikt zwischen App und SDK, kein Fehler im Code der App.
 
-Grundsätzlich kann der Packager Datei-Settings (`USER_FILE`/`LOCAL_FILE`) noch nicht abbilden, aus zwei Gründen:
+Eine Kompatibilitätsschicht, die `getAppFilePath()` im Wrapper-Image wieder bereitstellt, wäre allgemein möglich. Sie wurde nicht gebaut, weil sie eine Funktion am Leben hielte, die MoveApps bewusst entfernt hat.
 
-- **Kein Datei-Input im CWL:** Sie werden als `string` in die CWL übernommen, ein `File` kann also nicht übergeben werden. Das SDK erwartet die Datei unter `$USER_APP_FILE_HOME_DIR/uploaded-app-files/<settingId>/`.
-- **Fallback-Dateien fehlen im Image:** Die Dateien, die der Entwickler als Fallback mitliefert (`provided-app-files/<settingId>/`), landen nicht im Image der App.
+**Dateien von Nutzern (`USER_FILE`) bildet der Packager nicht ab.** Ein solches Setting wird zu einem `string`-Input, eine Datei lässt sich darüber nicht übergeben. Das SDK erwartet sie unter `uploaded-app-files/<settingId>/`. Von den 8 R-Apps mit Datei-Settings scheitert nur `Upload-File-from-Local` direkt daran, weil das Hochladen einer CSV ihr ganzer Zweck ist. `Point-Cluster-Detection` und `plot_on_costum_basemap` laufen, aber nur ohne ihre Datei-Funktion (eigene Orte bzw. eigene Basiskarte). Dieser Teil bleibt ungetestet. Die Dateien, die der Entwickler mitliefert (`providedAppFiles`), übernimmt der Packager seit D.
 
-Von den 8 Apps mit Datei-Settings laufen 2 trotzdem, weil die Datei optional ist (`Point-Cluster-Detection`, `plot_on_costum_basemap`). Bei den übrigen 6 ist die fehlende Datei nur bei einem Teil die Ursache. Die 4 oben scheitern an `getAppFilePath()`, `group_proximity` an einem Syntaxfehler in seiner eigenen `RFunction.R`, `Upload-File-from-Local` an der fehlenden Datei.
+### 5.5 Testbedingungen (8, Laufzeit)
 
-### 5.5 Testbedingungen (9, Laufzeit)
-
-- **Setting ohne Default bzw. fehlende Eingabe (7):** `Daily-Proportions`, `date-range`, `DistanceMoved`, `Filter-Unrealistic-Values`, `rds-2-csv-time`, `Upload-File-from-Local`, `write-shapefile`. Die App braucht eine Nutzerentscheidung, z. B. „Please select an option in the setting …“, oder eine Spalte bzw. Datei, die der Testdatensatz nicht hat.
+- **Setting ohne Default bzw. fehlende Eingabe (6):** `Daily-Proportions`, `date-range`, `DistanceMoved`, `Filter-Unrealistic-Values`, `rds-2-csv-time`, `Upload-File-from-Local`. Die App braucht eine Nutzerentscheidung, z. B. „Please select an option in the setting …“, oder eine Spalte bzw. Datei, die der Testdatensatz nicht hat.
 - **Zugangsdaten bzw. Internet (2):** `movebank-download` (Movebank-Login), `OSM-Data` (Overpass-API). CWL startet Container mit `--net=none`, und Zugangsdaten gibt es im Test nicht.
 
 ### 5.6 Sonstige Fehler in der App (6, Laufzeit)
@@ -174,16 +202,17 @@ Von den 8 Apps mit Datei-Settings laufen 2 trotzdem, weil die Datei optional ist
 
 ## 6. Einordnung
 
-- **Paketieren gelingt bei 88,6 %:** Alle restlichen Fehlschläge in dieser Stufe sind ungültige `appspec.json`-Dateien in den Repositories.
-- **Bauen gelingt bei 80,7 %:** Die 7 Build-Fehler gehen auf Abhängigkeiten zurück, die nicht mehr verfügbar sind (4), und auf eine Systembibliothek, die für ein Binärpaket fehlt (3).
-- **Laufen gelingt bei 31,8 %:** Die größte Gruppe der Fehlschläge (21 von 43) liegt am Eingabetyp. Die Apps erwarten `MoveStack` oder `telemetry`, getestet wurde einheitlich mit `move2`. Grenzen des Packagers im engeren Sinn sind nur die Datei-Settings (Abschnitt 5.4) und die `keyring`-Bibliothek (5.2).
+- **Paketieren gelingt bei 87,5 %:** Alle restlichen Fehlschläge in dieser Stufe liegen an den Repositories: 10 ungültige `appspec.json`-Dateien und eine deklarierte Datei, die fehlt.
+- **Bauen gelingt bei 79,5 %:** Die 7 Build-Fehler gehen auf Abhängigkeiten zurück, die nicht mehr verfügbar sind (4), und auf eine Systembibliothek, die für ein Binärpaket fehlt (3).
+- **Laufen gelingt bei 33,0 %:** Die größte Gruppe der Fehlschläge (21 von 41) liegt am Eingabetyp. Die Apps erwarten `MoveStack` oder `telemetry`, getestet wurde einheitlich mit `move2`. Grenzen des Packagers im engeren Sinn sind nur die Dateien von Nutzern (Abschnitt 5.4) und die `keyring`-Bibliothek (5.2).
 
-Rechnet man die Fälle heraus, für die das Repository verantwortlich ist (ungültige `appspec.json`, Pakete nicht mehr auf CRAN, nicht deklarierte Abhängigkeiten, nicht existierende SDK-Funktion: 21 Apps), laufen 28 von 67 Apps (41,8 %). Der Rest scheitert überwiegend am Eingabetyp bzw. an den Testbedingungen.
+Rechnet man die Fälle heraus, für die das Repository verantwortlich ist (ungültige `appspec.json`, fehlende deklarierte Datei, Pakete nicht mehr auf CRAN, nicht deklarierte Abhängigkeiten, veraltetes SDK: 21 Apps), laufen 29 von 67 Apps (43,3 %). Der Rest scheitert überwiegend am Eingabetyp bzw. an den Testbedingungen.
 
 ## 7. Grenzen der Methode
 
 - **Ein Datensatz für alle Apps:** Der Eingabetyp der Apps ist nicht bekannt (Abschnitt 5.3).
-- **Nur Defaults:** Settings ohne Default bleiben `null`, es gibt keine Nutzerdateien, keine Zugangsdaten und kein Netzwerk im Container.
+- **Nur Defaults:** Settings ohne Default bleiben `null`, es gibt keine Zugangsdaten und kein Netzwerk im Container.
+- **Keine Dateien von Nutzern:** Der Packager kann sie nicht übergeben (Abschnitt 5.4). Eine App, deren Zweck eine solche Datei ist, lässt sich nicht ausführen. Apps mit optionaler Datei zählen als „läuft“, obwohl ihr Datei-Teil nicht ausgeführt wurde.
 - **Erfolg ist technisch definiert:** Eine `output.rds` existiert. Ob ihr Inhalt fachlich stimmt, wird nicht geprüft.
 - **Momentaufnahme:**
   - Die Repositories wurden auf dem jeweils aktuellen Commit des Default-Branches gemessen.
@@ -193,7 +222,8 @@ Rechnet man die Fälle heraus, für die das Repository verantwortlich ist (ungü
 
 ## 8. Ausblick
 
-- **Datei-Settings:** als `File?` in die CWL übernehmen, per `InitialWorkDirRequirement` unter `uploaded-app-files/<id>/` bereitstellen und die `provided-app-files` aus dem Repository mit ins Image kopieren.
+- **Dateien von Nutzern:** `USER_FILE` als `File?` in die CWL übernehmen und per `InitialWorkDirRequirement` unter `uploaded-app-files/<id>/` im Arbeitsverzeichnis bereitstellen. Das SDK liest die Pfade aus den Umgebungsvariablen `USER_APP_FILE_UPLOAD_DIR` und `USER_APP_FILE_FALLBACK_DIR`. `cwl-wrapper.sh` kann Uploads damit ins Arbeitsverzeichnis lenken, während die `providedAppFiles` im Image bleiben. Im Component Repository wäre das ein zusätzlicher Eingangs-Port. `LOCAL_FILE` ist abgekündigt und braucht keine Unterstützung.
+- **`src/app/` mitnehmen,** sobald eine App es nutzt. Es geht über denselben Mechanismus wie die Verzeichnisse aus `providedAppFiles` (Abschnitt 4, D).
 - **Eingabetyp:** von der MoveApps-Plattform beziehen (er steht nicht in `appspec.json`), in der CWL als Format des Eingangs-Ports hinterlegen und in der Evaluation pro Typ einen passenden Datensatz verwenden.
 - **`renv.lock` der Repositories auswerten** (62 von 88 Apps haben eine): Sie enthält exakte Versionen und auch GitHub-Quellen, z. B. `moveVis`. Ausgerechnet die alten Apps mit verschwundenen Abhängigkeiten haben aber meist keine.
 - **Rückfall auf die Installation aus dem Quellcode,** wenn ein Binärpaket wegen fehlender Systembibliotheken nicht ladbar ist (Abschnitt 5.2).

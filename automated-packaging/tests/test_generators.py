@@ -110,6 +110,17 @@ def test_r_packages_come_from_the_wrapper_images_pinned_repository_and_a_failed_
     assert "quit(status = 1)" in dockerfile
 
 
+def test_provided_app_files_land_where_the_sdk_falls_back_to_them() -> None:
+    dockerfile = generate_dockerfile_content(
+        "wrapper:1", "https://raw.example/o/r/abc", provided_files=[("data/vocab/Movebank Names.csv", "vocab/Movebank Names.csv")]
+    )
+    target = "/home/moveapps/co-pilot-r/data/auxiliary/user-files/provided-app-files"
+    assert f'ADD --chown=moveapps:staff ["https://raw.example/o/r/abc/data/vocab/Movebank%20Names.csv", "{target}/vocab/Movebank Names.csv"]' in dockerfile
+    assert f"RUN chmod -R o+rX {target}" in dockerfile
+
+    assert "provided-app-files" not in generate_dockerfile_content("wrapper:1", "https://raw.example/o/r/abc")
+
+
 def test_the_job_file_takes_the_appspec_defaults_typed() -> None:
     job = yaml.safe_load(generate_inputs_yaml(SETTINGS))
     assert job["input_rds"] == {"class": "File", "path": "/path/to/your/input.rds"}

@@ -92,6 +92,53 @@ def test_an_app_without_settings_may_leave_the_key_out(github) -> None:
     assert GitHubClient().fetch_repo("movestore", "RemoveOutliers").appspec == {"version": "1.0"}
 
 
+def _with_provided_files(entries: list) -> dict[str, object]:
+    appspec = {"settings": [], "providedAppFiles": entries}
+    return _responses(**{
+        f"{REPO}/contents/appspec.json?ref=abc123": _file(json.dumps(appspec).encode()),
+        f"{REPO}/git/trees/abc123?recursive=1": {"truncated": False, "tree": [
+            {"path": "RFunction.R", "type": "blob"},
+            {"path": "data/vocab/names.csv", "type": "blob"},
+            {"path": "roads", "type": "tree"},
+            {"path": "roads/roads.shp", "type": "blob"},
+            {"path": "roads/sub/roads.dbf", "type": "blob"},
+        ]},
+    })
+
+
+def test_provided_app_files_resolve_to_files_at_the_commit(github) -> None:
+    responses, _ = github
+    responses.update(_with_provided_files([
+        {"settingId": "vocab", "from": "data/vocab/names.csv"},
+        {"settingId": "road_files", "from": "roads/"},
+    ]))
+
+    files = GitHubClient().fetch_repo("movestore", "RemoveOutliers").provided_files
+
+    # a file keeps its name, a directory every file below it, relative to the directory
+    assert [(f.setting_id, f.repo_path, f.name) for f in files] == [
+        ("vocab", "data/vocab/names.csv", "names.csv"),
+        ("road_files", "roads/roads.shp", "roads.shp"),
+        ("road_files", "roads/sub/roads.dbf", "sub/roads.dbf"),
+    ]
+
+
+def test_a_provided_app_file_that_is_not_in_the_repo_is_an_error(github) -> None:
+    responses, _ = github
+    responses.update(_with_provided_files([{"settingId": "road_files", "from": "provided-app-files/road_files/"}]))
+
+    with pytest.raises(ValueError, match="'road_files' names 'provided-app-files/road_files/'"):
+        GitHubClient().fetch_repo("movestore", "RemoveOutliers")
+
+
+def test_an_app_without_provided_app_files_needs_no_file_listing(github) -> None:
+    responses, _ = github
+    responses.update(_responses())
+
+    assert GitHubClient().fetch_repo("movestore", "RemoveOutliers").provided_files == []
+    assert not any("/git/trees/" in url for url in responses)
+
+
 def test_app_configuration_json_is_not_needed(github) -> None:
     responses, _ = github
     responses.update(_responses())

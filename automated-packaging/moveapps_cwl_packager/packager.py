@@ -91,7 +91,12 @@ def package_repo(
     # pinned to the commit, not the branch: a published version must not pick up later pushes
     raw_base_url = f"https://raw.githubusercontent.com/{owner}/{repo_name}/{contents.commit_sha}"
 
-    dockerfile_content = generate_dockerfile_content(wrapper_image, raw_base_url, r_packages or None)
+    dockerfile_content = generate_dockerfile_content(
+        wrapper_image,
+        raw_base_url,
+        r_packages or None,
+        [(f.repo_path, f"{f.setting_id}/{f.name}") for f in contents.provided_files],
+    )
     cwl_text = generate_cwl(repo_name_to_image(repo_name), appspec_settings, dockerfile_content)
     inputs_yaml = generate_inputs_yaml(appspec_settings)
 

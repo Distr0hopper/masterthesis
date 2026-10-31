@@ -117,7 +117,7 @@ def test_the_preview_is_exactly_what_gets_saved() -> None:
 def test_a_package_preview_describes_the_tool_like_the_packaged_save() -> None:
     tools_service, _ = service()
 
-    preview = asyncio.run(tools_service.preview_package(REPO))
+    preview = asyncio.run(tools_service.preview_package(REPO, OWNER))
     saved = asyncio.run(tools_service.create_from_url(REPO, ["animal_behavior"], None, OWNER))
 
     assert preview.parsed.description == saved.description == "From the README"
@@ -282,7 +282,7 @@ def test_the_preview_of_a_packaged_repo_names_its_tool_and_carries_its_labels(
     head.parameters = [Parameter(name="data", cwl_type="File", direction=ParameterDirection.INPUT, format_label="CSV")]
     tools_service, _ = service(head, packaging=FakePackagingClient(commit_sha=commit_sha, cwl=LABELLABLE_CWL))
 
-    preview = asyncio.run(tools_service.preview_package(REPO))
+    preview = asyncio.run(tools_service.preview_package(REPO, OWNER))
 
     # the wizard locks name and domains to it, or stops when there's nothing new
     assert preview.existing is head
@@ -293,5 +293,5 @@ def test_the_preview_of_a_packaged_repo_names_its_tool_and_carries_its_labels(
 
 def test_a_repo_never_packaged_has_no_tool_to_version() -> None:
     tools_service, _ = service()
-    preview = asyncio.run(tools_service.preview_package(REPO))
+    preview = asyncio.run(tools_service.preview_package(REPO, OWNER))
     assert (preview.existing, preview.already_packaged) == (None, False)

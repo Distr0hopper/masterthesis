@@ -20,6 +20,7 @@ from app.application.exception.component_exceptions import (
 from app.application.service.components_service import ComponentsService
 from app.application.unit_of_work import UnitOfWork
 from app.domain.compatibility.format_label import accepts_manual_format_label
+from app.domain.composite import lifecycle
 from app.domain.models.component import Component, ComponentKind, ComponentSource
 from app.domain.models.component_domain import ComponentDomain
 from app.domain.models.parameter import Parameter
@@ -131,13 +132,14 @@ class ToolsService:
         except UnicodeDecodeError as err:
             raise InvalidCwlError("Uploaded", "File is not valid UTF-8 text") from err
 
-    async def preview_package(self, repo_url: str) -> PackagePreview:
+    async def preview_package(self, repo_url: str, caller_id: uuid.UUID) -> PackagePreview:
         """Package a GitHub repo without persisting it, so the generated tool can be
         reviewed (and its File ports labelled) before it is created - the packaging
         counterpart of parse_cwl.
 
         For a repo that's already packaged, the preview carries the latest version's hand
-        labels forward, exactly like add_manual_version does on save.
+        labels forward, exactly like add_manual_version does on save. Of another user's
+        lineage that is the newest version the caller may read - see _latest_visible_version.
         """
         result = await self.packaging_client.package(repo_url)
         # the README description, like create_from_url saves it when no override is given
@@ -146,9 +148,7 @@ class ToolsService:
         )
 
         existing = await self.find_tool_by_repo_url(repo_url)
-        latest = (
-            await self.components_service.find_latest_version_by_name(existing.name) if existing is not None else None
-        )
+        latest = await self._latest_visible_version(existing, caller_id) if existing is not None else None
         if latest is not None:
             self._apply_manual_format_labels_to(
                 parsed.parameters, parsed.ontology_url, self._manual_format_labels_of(latest)
@@ -164,6 +164,15 @@ class ToolsService:
             and bool(result.commit_sha)
             and latest.repo_commit_sha == result.commit_sha,
         )
+
+    async def _latest_visible_version(self, component: Component, caller_id: uuid.UUID) -> Component:
+        """The newest version of `component`'s lineage the caller may read: another user's
+        public v1 rather than the v2 draft they're still working on - which the caller can't
+        open, and which would make a published tool look unpublished. Only a lineage with no
+        readable version at all comes back as its (hidden) newest one."""
+        versions = await self.uow.components.find_versions_by_name(component.name)
+        visible = [v for v in versions if lifecycle.is_public(v) or v.created_by_id == caller_id]
+        return (visible or versions)[-1]
 
     async def read_tool_details(
         self, cwl_content: str, context: str, source: ComponentSource, description: str | None = None

@@ -153,6 +153,25 @@ async def test_someone_elses_repo_is_previewed_but_not_packaged_again(
     assert preview.json()["existing"]["canAddVersion"] is False
 
 
+async def test_a_public_tool_with_a_newer_draft_is_shown_as_its_public_version(
+    client: httpx.AsyncClient, sessions: SessionFactory, github: FakePackagingService
+) -> None:
+    owner, stranger = user(), user()
+    public = packaged("remove-outliers", owner)
+    draft = packaged("remove-outliers", owner, commit="c2", status=ComponentStatus.DRAFT, version=2)
+    await save(sessions, owner, stranger, public, draft)
+    github.commit = "c3"
+
+    # not refused as if nothing were published - the stranger sees v1, and whom to ask
+    preview = await client.post("/tools/package/preview", json={"repoUrl": REPO}, headers=bearer(stranger))
+    assert preview.status_code == 200, preview.text
+    existing = preview.json()["existing"]
+    assert (existing["id"], existing["version"], existing["canAddVersion"]) == (str(public.id), 1, False)
+    # the owner works on from their draft
+    preview = await client.post("/tools/package/preview", json={"repoUrl": REPO}, headers=bearer(owner))
+    assert preview.json()["existing"]["id"] == str(draft.id)
+
+
 async def test_someone_elses_draft_of_a_repo_stays_hidden_but_names_its_owner(
     client: httpx.AsyncClient, sessions: SessionFactory, github: FakePackagingService
 ) -> None:

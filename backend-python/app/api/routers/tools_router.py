@@ -123,7 +123,7 @@ async def package_preview(
     tool (and label its File ports) before POST /tools/package creates it.
     Mirrors POST /tools/parse."""
     logger.info(f"Previewing package of {dto.repo_url} for user {current_user.id}")
-    preview = await tools_service.preview_package(dto.repo_url)
+    preview = await tools_service.preview_package(dto.repo_url, current_user.id)
     existing = preview.existing
     if existing is not None and not ComponentPermissionValidator(current_user).can_read(existing):
         raise RepoPackagedByOtherUserException(ComponentTransformer.to_creator(existing))

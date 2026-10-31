@@ -44,6 +44,28 @@ async def test_browsing_lists_only_published_lineages(client: httpx.AsyncClient,
     assert await names(own_drafts) == ["draft", "published"]
 
 
+async def test_a_users_profile_lists_only_their_published_lineages(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    author, other = user(), user()
+    author.affiliation = "University of Würzburg"
+    await save(
+        sessions,
+        author,
+        other,
+        tool("cleaner", author),
+        tool("draft", author, ComponentStatus.DRAFT),
+        tool("foreign", other),
+    )
+
+    profile = await client.get(f"/users/{author.id}")
+    assert profile.status_code == 200
+    assert (profile.json()["email"], profile.json()["affiliation"]) == (author.email, "University of Würzburg")
+    # their drafts stay hidden, even from their profile - and so does everyone else's work
+    assert await names(await client.get("/components", params={"createdBy": str(author.id)})) == ["cleaner"]
+    assert (await client.get(f"/users/{uuid.uuid4()}")).status_code == 404
+
+
 async def test_the_builder_palette_leaves_out_what_would_make_the_workflow_contain_itself(
     client: httpx.AsyncClient, sessions: SessionFactory
 ) -> None:

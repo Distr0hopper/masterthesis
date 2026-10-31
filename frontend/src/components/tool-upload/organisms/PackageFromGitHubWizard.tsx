@@ -13,7 +13,7 @@ import { UploadStepper } from '@/components/common/UploadStepper';
 import { ComponentLink } from '@/components/common/ComponentLink';
 import { useUploadMetadataForm } from '@/components/common/useUploadMetadataForm';
 import { ToolReviewStep } from './ToolReviewStep';
-import { sourceIssuesOf } from '../lib/sourceIssues';
+import { readErrorOf, sourceIssuesOf } from '../lib/sourceIssues';
 import {
   ComponentSource,
   initialFormatLabelDraft,
@@ -112,11 +112,7 @@ export function PackageFromGitHubWizard({ fixedRepoUrl }: PackageFromGitHubWizar
       repoSource={repoSource}
       isReading={previewQuery.isFetching}
       // hidden while reading again, so a retry that fails the same way still shows as a fresh result
-      readError={
-        previewQuery.error && !previewQuery.isFetching
-          ? getErrorMessage(previewQuery.error, 'Could not package this repository.')
-          : undefined
-      }
+      readError={previewQuery.error && !previewQuery.isFetching ? readErrorOf(previewQuery.error) : undefined}
       canFetch={!!repoUrl.trim()}
       onFetch={fetchPreview}
     />
@@ -127,7 +123,7 @@ interface PackageWizardStepsProps {
   preview: PackagePreviewDto | undefined;
   repoSource: (onSubmit: () => void) => ReactNode;
   isReading: boolean;
-  readError: string | undefined;
+  readError: ReactNode;
   canFetch: boolean;
   onFetch: () => void;
 }

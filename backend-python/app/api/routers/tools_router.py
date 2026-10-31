@@ -17,11 +17,12 @@ from app.api.dto.tool import (
     PackagePreviewRequestDto,
     PackageToolRequestDto,
     ParseToolRequestDto,
+    RepoPackagedByOtherUserErrorResponse,
     ToolCommandExecuteRequestDto,
     ToolDetailDto,
     ToolPreviewDto,
 )
-from app.api.exception.exceptions import ForbiddenException
+from app.api.exception.exceptions import ForbiddenException, RepoPackagedByOtherUserException
 from app.api.permission.component_permission_validator import ComponentPermissionValidator
 from app.api.transformer.component_transformer import ComponentTransformer
 from app.api.transformer.parameter_transformer import ParameterTransformer
@@ -107,8 +108,8 @@ async def create(
         status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse, "description": "Invalid URL or packaging failed"},
         status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse, "description": "Missing or invalid credentials"},
         status.HTTP_403_FORBIDDEN: {
-            "model": ErrorResponse,
-            "description": "The repo is already packaged as a tool the caller cannot see",
+            "model": RepoPackagedByOtherUserErrorResponse,
+            "description": "The repo is already packaged as a tool the caller cannot see - names its owner",
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorResponse, "description": "Packaging service unreachable"},
     },
@@ -125,7 +126,7 @@ async def package_preview(
     preview = await tools_service.preview_package(dto.repo_url)
     existing = preview.existing
     if existing is not None and not ComponentPermissionValidator(current_user).can_read(existing):
-        raise ForbiddenException("This repository is already packaged as another user's tool")
+        raise RepoPackagedByOtherUserException(ComponentTransformer.to_creator(existing))
 
     return PackagePreviewDto(
         **ToolTransformer.to_preview_fields(preview.parsed),

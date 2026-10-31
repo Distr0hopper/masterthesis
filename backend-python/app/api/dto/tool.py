@@ -7,7 +7,9 @@ from fastapi import UploadFile
 from pydantic import Field, Json, field_validator
 
 from app.api.dto.base import CamelModel
+from app.api.dto.common import ErrorResponse
 from app.api.dto.component import (
+    ComponentCreatorDto,
     ComponentDetailBaseDto,
     ComponentListItemBaseDto,
     DomainsValidatorMixin,
@@ -137,6 +139,13 @@ class PackagePreviewDto(ToolPreviewDto):
     existing: ExistingComponentDto | None
     #: the repo's current commit is already packaged as `existing`
     already_packaged: bool
+
+
+class RepoPackagedByOtherUserErrorResponse(ErrorResponse):
+    """The 403 of POST /tools/package/preview when the repo is already packaged as another
+    user's draft: the tool stays hidden, its owner doesn't - so they can be contacted."""
+
+    owner: ComponentCreatorDto | None
 
 
 class ToolCommandExecuteRequestDto(CamelModel):

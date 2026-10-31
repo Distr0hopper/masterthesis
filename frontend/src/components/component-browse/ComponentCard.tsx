@@ -10,6 +10,7 @@ import { KIND_ROUTES, ROUTES } from '@/lib/routes';
 import { DomainBadges } from '@/components/common/DomainBadges';
 import { KindBadge } from '@/components/common/KindBadge';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { UserLink } from '@/components/common/UserLink';
 import { VersionSwitcher } from '@/components/common/VersionSwitcher';
 import { editableBuilderDraftId } from '@/lib/builderDraft';
 
@@ -63,7 +64,17 @@ export function ComponentCard({ component, backTo, showBuilderLink = false, acti
 
         <div className="mt-3 flex items-center justify-between border-t pt-3 text-sm text-slate-500">
           <span>
-            {component.authorDisplay}
+            {component.creatorId ? (
+              <UserLink
+                userId={component.creatorId}
+                title={component.authorIsCreator ? undefined : `Uploaded by ${component.creatorDisplay}`}
+                className="text-slate-500"
+              >
+                {component.authorDisplay}
+              </UserLink>
+            ) : (
+              component.authorDisplay
+            )}
             {component.kind === 'workflow' && ` · ${component.stepCount} step${component.stepCount === 1 ? '' : 's'}`}
           </span>
           <span>{component.createdAtDisplay}</span>

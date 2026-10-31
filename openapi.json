@@ -254,6 +254,60 @@
         ]
       }
     },
+    "/users/{user_id}": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Get Profile",
+        "description": "A user's public profile - whom to contact about a component they created. Their\npublished components are GET /components?createdBy={user_id}.",
+        "operationId": "get_profile_users__user_id__get",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/domains": {
       "get": {
         "tags": [
@@ -353,6 +407,23 @@
               "type": "boolean",
               "default": false,
               "title": "Excludemine"
+            }
+          },
+          {
+            "name": "createdBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Createdby"
             }
           },
           {
@@ -1627,11 +1698,11 @@
             }
           },
           "403": {
-            "description": "The repo is already packaged as a tool the caller cannot see",
+            "description": "The repo is already packaged as a tool the caller cannot see - names its owner",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/RepoPackagedByOtherUserErrorResponse"
                 }
               }
             }
@@ -4183,6 +4254,16 @@
             "format": "date-time",
             "title": "Createdat"
           },
+          "createdBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComponentCreatorDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "canAddVersion": {
             "type": "boolean",
             "title": "Canaddversion"
@@ -4197,6 +4278,7 @@
           "domains",
           "status",
           "createdAt",
+          "createdBy",
           "canAddVersion"
         ],
         "title": "ExistingComponentDto",
@@ -5045,6 +5127,31 @@
         "title": "PublishImpactDto",
         "description": "What publishing this version would deprecate - read by the publish dialog beforehand.\nIncludes the older versions of draft components a workflow publishes along with it."
       },
+      "RepoPackagedByOtherUserErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComponentCreatorDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "owner"
+        ],
+        "title": "RepoPackagedByOtherUserErrorResponse",
+        "description": "The 403 of POST /tools/package/preview when the repo is already packaged as another\nuser's draft: the tool stays hidden, its owner doesn't - so they can be contacted."
+      },
       "RequestOtpDto": {
         "properties": {
           "email": {
@@ -5864,6 +5971,68 @@
           "componentId"
         ],
         "title": "UpdateWorkflowStepRequestDto"
+      },
+      "UserProfileDto": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "firstName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstname"
+          },
+          "lastName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastname"
+          },
+          "affiliation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affiliation"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "firstName",
+          "lastName",
+          "affiliation",
+          "createdAt"
+        ],
+        "title": "UserProfileDto",
+        "description": "Another user's public profile - who is behind a component, and how to reach them."
       },
       "UserResponseDto": {
         "properties": {

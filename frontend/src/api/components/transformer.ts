@@ -47,6 +47,12 @@ export interface ComponentDisplayModelBase extends WithHateoasLinks {
   name: string;
   description: string | null;
   authorDisplay: string;
+  /** the user who uploaded it - whose profile the author links to; null for a preview */
+  creatorId: string | null;
+  /** that user's name, else their email */
+  creatorDisplay: string;
+  /** the author shown is that user, not a free-text author name (e.g. a MoveApps app's) */
+  authorIsCreator: boolean;
   version: number;
   domains: string[];
   domainsDisplay: string[];
@@ -143,6 +149,9 @@ export function toDisplayModelBase(dto: ComponentListItemBaseDto): ComponentDisp
     name: dto.name,
     description: dto.description,
     authorDisplay: getAuthorDisplay(dto.authorName, dto.createdBy),
+    creatorId: dto.createdBy?.id ?? null,
+    creatorDisplay: getCreatorDisplay(dto.createdBy),
+    authorIsCreator: !dto.authorName?.trim(),
     version: dto.version,
     domains: dto.domains,
     domainsDisplay: dto.domains.map(getDomainLabel),

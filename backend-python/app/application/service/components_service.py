@@ -183,8 +183,9 @@ class ComponentsService:
         # browse-list callers always see only PUBLISHED components - enforced here rather
         # than trusted from an arbitrary caller-supplied filter, so a public browse request
         # can never leak drafts regardless of what the router builds. The one addition is
-        # `drafts_of`, which the router only ever sets to the authenticated caller
-        filter = replace(filter, statuses=lifecycle.LISTED_STATUSES, created_by=None)
+        # `drafts_of`, which the router only ever sets to the authenticated caller.
+        # `created_by` only narrows that listed set (a user's profile), so it is kept
+        filter = replace(filter, statuses=lifecycle.LISTED_STATUSES)
         return await self.uow.components.find_paginated(filter, pagination)
 
     async def list_my_components_by_status(
@@ -210,7 +211,7 @@ class ComponentsService:
     async def list_all_components(self, filter: ComponentListFilter) -> list[Component]:
         """Every component list_components would page through, unpaged - for callers that
         must order the whole set themselves before paging (the builder palette's ranking)."""
-        filter = replace(filter, statuses=lifecycle.LISTED_STATUSES, created_by=None)
+        filter = replace(filter, statuses=lifecycle.LISTED_STATUSES)
         return await self.uow.components.find_all_filtered(filter)
 
     async def lineages_containing(self, workflow: Component) -> frozenset[str]:

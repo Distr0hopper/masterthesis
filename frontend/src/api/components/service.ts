@@ -25,6 +25,7 @@ export const componentsService = {
         kind: params.kind,
         domain: params.domain?.length ? params.domain : undefined,
         excludeMine: params.excludeMine || undefined,
+        createdBy: params.createdBy || undefined,
         favoritesOnly: params.favoritesOnly || undefined,
         search: params.search || undefined,
         includeParameters: params.includeParameters || undefined,

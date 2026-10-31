@@ -1,4 +1,5 @@
-import type { ComponentKind } from '@/api/components/types';
+import { AxiosError } from 'axios';
+import type { ComponentCreatorDto, ComponentKind } from '@/api/components/types';
 import { ComponentSource, ComponentStatus } from '@/api/components/types';
 import {
   KIND_LABELS,
@@ -14,7 +15,7 @@ import {
 } from '@/api/components/transformer';
 import { formatDate } from '@/api/transformer';
 import { buildDockerPullUrl } from '@/lib/dockerImage';
-import type { ToolDetailDto, ToolListItemDto, ToolPreviewDto } from './types';
+import type { RepoPackagedByOtherUserErrorDto, ToolDetailDto, ToolListItemDto, ToolPreviewDto } from './types';
 
 /** A tool - the leaf of the composite - as the UI shows it in a list. */
 export interface ToolDisplayModel extends ComponentDisplayModelBase {
@@ -78,6 +79,9 @@ export const toolTransformer = {
       name,
       description,
       authorDisplay: 'You',
+      creatorId: null,
+      creatorDisplay: 'You',
+      authorIsCreator: true,
       repoUrl: overrides.repoUrl ?? null,
       version: overrides.version ?? 1,
       domains,
@@ -109,3 +113,12 @@ export const toolTransformer = {
     };
   },
 };
+
+/**
+ * The owner named by a package preview's 403 - the repo is already packaged as their draft,
+ * which stays hidden. Null for any other failure.
+ */
+export function hiddenRepoOwnerOf(error: unknown): ComponentCreatorDto | null {
+  if (!(error instanceof AxiosError) || error.response?.status !== 403) return null;
+  return (error.response.data as Partial<RepoPackagedByOtherUserErrorDto> | undefined)?.owner ?? null;
+}

@@ -16,6 +16,7 @@ import AboutPage from '@/pages/AboutPage.tsx';
 import WorkflowBuilderPage from '@/pages/WorkflowBuilderPage.tsx';
 import WorkflowBuilderOverviewPage from '@/pages/WorkflowBuilderOverviewPage.tsx';
 import ProfilePage from '@/pages/ProfilePage.tsx';
+import UserProfilePage from '@/pages/UserProfilePage.tsx';
 import ProtectedRoute from '@/pages/ProtectedRoutes.tsx';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { SessionKeeper } from '@/api/auth/SessionKeeper';
@@ -54,6 +55,8 @@ const router = createBrowserRouter(
             </ProtectedRoute>
           }
         />
+
+        <Route path={ROUTES.userProfile(':id')} element={<UserProfilePage />} />
 
         {/* one browse list and one My Components list for both kinds; the other pages are parameterised by kind */}
         <Route path={ROUTES.browse} element={<ComponentsPage />} />

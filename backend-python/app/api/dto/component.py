@@ -271,6 +271,8 @@ class ExistingComponentDto(CamelModel):
     domains: list[str]
     status: ComponentStatus
     created_at: datetime
+    #: its owner - the one to contact when can_add_version is false
+    created_by: ComponentCreatorDto | None
     can_add_version: bool
 
 

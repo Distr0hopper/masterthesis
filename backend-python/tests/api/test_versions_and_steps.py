@@ -148,6 +148,24 @@ async def test_someone_elses_repo_is_previewed_but_not_packaged_again(
     assert preview.json()["existing"]["name"] == "remove-outliers"
     body = {"repoUrl": REPO, "domains": ["animal_behavior"]}
     assert (await client.post("/tools/package", json=body, headers=bearer(stranger))).status_code == 403
+    # ... and names them, so the stranger knows whom to ask
+    assert preview.json()["existing"]["createdBy"]["id"] == str(owner.id)
+    assert preview.json()["existing"]["canAddVersion"] is False
+
+
+async def test_someone_elses_draft_of_a_repo_stays_hidden_but_names_its_owner(
+    client: httpx.AsyncClient, sessions: SessionFactory, github: FakePackagingService
+) -> None:
+    owner, stranger = user(), user()
+    owner.first_name, owner.last_name = "Jane", "Doe"
+    await save(sessions, owner, stranger, packaged("remove-outliers", owner, status=ComponentStatus.DRAFT))
+
+    preview = await client.post("/tools/package/preview", json={"repoUrl": REPO}, headers=bearer(stranger))
+
+    assert preview.status_code == 403
+    body = preview.json()
+    assert "remove-outliers" not in preview.text
+    assert body["owner"] == {"id": str(owner.id), "email": owner.email, "firstName": "Jane", "lastName": "Doe"}
 
 
 # --- tool commands: repackage, format labels ----------------------------------------------

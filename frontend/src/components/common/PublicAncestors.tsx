@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle, Ban } from 'lucide-react';
 import { ComponentLink } from '@/components/common/ComponentLink';
+import { UserLink } from '@/components/common/UserLink';
 import { getCreatorDisplay } from '@/api/transformer';
 import {
   ComponentStatus,
@@ -21,7 +22,19 @@ function AncestorList({ ancestors, withOwner }: { ancestors: ComponentAncestorDt
       {ancestors.map((ancestor) => (
         <li key={ancestor.id}>
           <ComponentLink componentId={ancestor.id} kind="workflow" name={ancestor.name} version={ancestor.version} />
-          {withOwner && <span className="text-slate-600"> by {getCreatorDisplay(ancestor.createdBy)}</span>}
+          {withOwner && (
+            <span className="text-slate-600">
+              {' '}
+              by{' '}
+              {ancestor.createdBy ? (
+                <UserLink userId={ancestor.createdBy.id} newTab>
+                  {getCreatorDisplay(ancestor.createdBy)}
+                </UserLink>
+              ) : (
+                getCreatorDisplay(null)
+              )}
+            </span>
+          )}
           {ancestor.status === ComponentStatus.DEPRECATED && <span className="text-slate-600"> (deprecated)</span>}
         </li>
       ))}

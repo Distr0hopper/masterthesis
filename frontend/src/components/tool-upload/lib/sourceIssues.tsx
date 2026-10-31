@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { ComponentLink } from '@/components/common/ComponentLink';
+import { UserContact } from '@/components/common/UserLink';
 import { ComponentStatus } from '@/api/components';
-import type { PackagePreviewDto } from '@/api/tools';
+import { hiddenRepoOwnerOf, type PackagePreviewDto } from '@/api/tools';
+import { getErrorMessage } from '@/lib/errors';
 
 /** Why a fetched repo can't be packaged at all - shown on the source step, blocks continuing. */
 export function sourceIssuesOf(preview: PackagePreviewDto | undefined): ReactNode[] {
@@ -27,7 +29,34 @@ export function sourceIssuesOf(preview: PackagePreviewDto | undefined): ReactNod
     ];
   }
   if (!existing.canAddVersion) {
-    return [<>This repository is already packaged as {existingLink}, and only its owner can add new versions.</>];
+    return [
+      <>
+        This repository is already packaged as {existingLink}, and only its owner can add new versions.
+        {existing.createdBy && (
+          <>
+            {' '}
+            To get the new commit packaged, contact <UserContact user={existing.createdBy} />.
+          </>
+        )}
+      </>,
+    ];
   }
   return [];
+}
+
+/**
+ * Why a repo couldn't be read at all. A repo already packaged as someone else's draft is
+ * refused without showing the tool - but with its owner, whom to ask to publish it.
+ */
+export function readErrorOf(error: unknown): ReactNode {
+  const owner = hiddenRepoOwnerOf(error);
+  if (owner) {
+    return (
+      <>
+        This repository is already packaged by <UserContact user={owner} />, who hasn&apos;t published it yet. Contact
+        them to have it published, instead of packaging it a second time.
+      </>
+    );
+  }
+  return getErrorMessage(error, 'Could not package this repository.');
 }

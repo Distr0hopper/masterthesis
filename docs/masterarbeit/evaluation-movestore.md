@@ -187,7 +187,15 @@ Auf MoveApps deklariert jede App ihren Eingabetyp (`MoveStack`, `move2_loc`, `te
 
 Eine Kompatibilitätsschicht, die `getAppFilePath()` im Wrapper-Image wieder bereitstellt, wäre allgemein möglich. Sie wurde nicht gebaut, weil sie eine Funktion am Leben hielte, die MoveApps bewusst entfernt hat.
 
-**Dateien von Nutzern (`USER_FILE`) bildet der Packager nicht ab.** Ein solches Setting wird zu einem `string`-Input, eine Datei lässt sich darüber nicht übergeben. Das SDK erwartet sie unter `uploaded-app-files/<settingId>/`. Von den 8 R-Apps mit Datei-Settings scheitert nur `Upload-File-from-Local` direkt daran, weil das Hochladen einer CSV ihr ganzer Zweck ist. `Point-Cluster-Detection` und `plot_on_costum_basemap` laufen, aber nur ohne ihre Datei-Funktion (eigene Orte bzw. eigene Basiskarte). Dieser Teil bleibt ungetestet. Die Dateien, die der Entwickler mitliefert (`providedAppFiles`), übernimmt der Packager seit D.
+**Dateien von Nutzern (`USER_FILE`) bildet der Packager nicht ab.** Ein solches Setting bleibt ein `string`-Input, eine Datei lässt sich darüber nicht übergeben. Seine `doc` sagt das („Not supported: a file for this setting cannot be passed in …“), ebenso der Kommentar in `inputs.yaml`. Der Input wird nicht weggelassen: Sonst fehlte der Schlüssel in `app-configuration.json`, und `rFunction()` bekäme das Argument gar nicht statt `NULL`. Apps, die ohne Datei laufen, könnten daran scheitern. Das SDK erwartet sie unter `uploaded-app-files/<settingId>/`. Von den 8 R-Apps mit Datei-Settings scheitert nur `Upload-File-from-Local` direkt daran, weil das Hochladen einer CSV ihr ganzer Zweck ist. `Point-Cluster-Detection` und `plot_on_costum_basemap` laufen, aber nur ohne ihre Datei-Funktion (eigene Orte bzw. eigene Basiskarte). Dieser Teil bleibt ungetestet. Die Dateien, die der Entwickler mitliefert (`providedAppFiles`), übernimmt der Packager seit D.
+
+**Warum das nicht umgesetzt wurde:** Aufwand und Nutzen stehen in keinem Verhältnis.
+
+- **Nutzen:** Die Erfolgsquote stiege höchstens um eine App (`Upload-File-from-Local`). Zwei laufende Apps würden vollständiger getestet. Die `LOCAL_FILE`-Apps scheitern vorher am alten SDK.
+- **Aufwand:**
+  - **Neues Wrapper-Image:** `InitialWorkDirRequirement` legt Dateien nur im CWL-Arbeitsverzeichnis ab. Das SDK sucht Uploads aber unter `$USER_APP_FILE_HOME_DIR`, und das setzt `cwl-wrapper.sh` fest auf einen Pfad im Image. Das Skript müsste also geändert werden. Weil es ins Wrapper-Image eingebaut ist, hieße das: neues Tag, neuer Build, `DEFAULT_WRAPPER_IMAGE` anheben.
+  - **Component Repository:** Ein `File?`-Input ist ein neuer Eingangs-Port ohne bekanntes Format. Betroffen wären die Ports der Tools, die Portkompatibilität, der Workflow-Builder, der solche Eingänge als Workflow-Inputs anbieten müsste, und die Generierung der Workflow-CWL.
+  - **Evaluation:** Pro betroffener App bräuchte es eine passende Testdatei.
 
 ### 5.5 Testbedingungen (8, Laufzeit)
 
@@ -222,7 +230,7 @@ Rechnet man die Fälle heraus, für die das Repository verantwortlich ist (ungü
 
 ## 8. Ausblick
 
-- **Dateien von Nutzern:** `USER_FILE` als `File?` in die CWL übernehmen und per `InitialWorkDirRequirement` unter `uploaded-app-files/<id>/` im Arbeitsverzeichnis bereitstellen. Das SDK liest die Pfade aus den Umgebungsvariablen `USER_APP_FILE_UPLOAD_DIR` und `USER_APP_FILE_FALLBACK_DIR`. `cwl-wrapper.sh` kann Uploads damit ins Arbeitsverzeichnis lenken, während die `providedAppFiles` im Image bleiben. Im Component Repository wäre das ein zusätzlicher Eingangs-Port. `LOCAL_FILE` ist abgekündigt und braucht keine Unterstützung.
+- **Dateien von Nutzern:** `USER_FILE` als `File?` in die CWL übernehmen und per `InitialWorkDirRequirement` unter `uploaded-app-files/<id>/` im Arbeitsverzeichnis bereitstellen. Das SDK liest die Pfade aus den Umgebungsvariablen `USER_APP_FILE_UPLOAD_DIR` und `USER_APP_FILE_FALLBACK_DIR`. `cwl-wrapper.sh` kann Uploads damit ins Arbeitsverzeichnis lenken, während die `providedAppFiles` im Image bleiben. Im Component Repository wäre das ein zusätzlicher Eingangs-Port. `LOCAL_FILE` ist abgekündigt und braucht keine Unterstützung. Voraussetzung ist ein neues Tag des Wrapper-Images, warum es bisher fehlt, steht in Abschnitt 5.4.
 - **`src/app/` mitnehmen,** sobald eine App es nutzt. Es geht über denselben Mechanismus wie die Verzeichnisse aus `providedAppFiles` (Abschnitt 4, D).
 - **Eingabetyp:** von der MoveApps-Plattform beziehen (er steht nicht in `appspec.json`), in der CWL als Format des Eingangs-Ports hinterlegen und in der Evaluation pro Typ einen passenden Datensatz verwenden.
 - **`renv.lock` der Repositories auswerten** (62 von 88 Apps haben eine): Sie enthält exakte Versionen und auch GitHub-Quellen, z. B. `moveVis`. Ausgerechnet die alten Apps mit verschwundenen Abhängigkeiten haben aber meist keine.

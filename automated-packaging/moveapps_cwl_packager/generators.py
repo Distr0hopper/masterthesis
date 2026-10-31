@@ -30,6 +30,17 @@ _APPSPEC_TO_CWL: dict[str, str] = {
 }
 
 
+# Settings whose value is a file the user uploads on MoveApps. The packager cannot pass one in
+# (the SDK expects it inside the image, see the README), so the input stays - the app gets
+# null for it, as without an upload - but says that it is not supported.
+FILE_SETTING_TYPES = {"USER_FILE", "LOCAL_FILE"}
+FILE_SETTING_NOTE = "Not supported: a file for this setting cannot be passed in, the app runs without one."
+
+
+def _is_file_setting(appspec_type: str) -> bool:
+    return appspec_type.upper() in FILE_SETTING_TYPES
+
+
 def _cwl_type(appspec_type: str, optional: bool) -> str:
     base = _APPSPEC_TO_CWL.get(appspec_type.upper(), "string")
     return f"{base}?" if optional else base
@@ -148,9 +159,12 @@ def generate_cwl(
         raw_type = setting.get("type", "STRING")
         default_val = _appspec_default(setting)
 
+        description = setting.get("description", "")
+        if _is_file_setting(raw_type):
+            description = f"{FILE_SETTING_NOTE} {description}".strip()
         entry: dict[str, Any] = {
             "type": _cwl_type(raw_type, optional=True),
-            "doc": setting.get("description", ""),
+            "doc": description,
         }
         if default_val is not None:
             entry["default"] = _coerce_default(default_val, raw_type)
@@ -242,6 +256,9 @@ def generate_inputs_yaml(settings: list[dict]) -> str:
         sid = setting["id"]
         raw_type = setting.get("type", "STRING")
         default_val = _appspec_default(setting)
+        if _is_file_setting(raw_type):
+            lines.append(f"{sid}: null  # {raw_type.upper()}, not supported: a file cannot be passed in")
+            continue
         if default_val is None:
             lines.append(f"{sid}: null  # {_cwl_type(raw_type, optional=False)}, no default in appspec.json - set a value")
             continue

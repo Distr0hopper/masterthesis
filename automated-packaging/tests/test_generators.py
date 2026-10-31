@@ -87,6 +87,19 @@ def test_setting_ids_that_are_no_js_identifiers_make_a_valid_expression() -> Non
     assert '"auxiliary-file-a": inputs["auxiliary-file-a"]' in listing["entry"]
 
 
+def test_a_file_setting_stays_an_input_but_says_it_is_not_supported() -> None:
+    settings = [{"id": "vocab", "type": "USER_FILE", "description": "Your names table"}, {"id": "roads", "type": "LOCAL_FILE"}]
+    inputs = cwl(settings)["inputs"]
+    # kept, so app-configuration.json still hands the rFunction its argument (null)
+    assert inputs["vocab"]["type"] == "string?"
+    assert inputs["vocab"]["doc"].startswith("Not supported: a file for this setting cannot be passed in")
+    assert inputs["vocab"]["doc"].endswith("Your names table")
+    assert inputs["roads"]["doc"].startswith("Not supported")
+
+    job = generate_inputs_yaml(settings)
+    assert "vocab: null  # USER_FILE, not supported: a file cannot be passed in" in job
+
+
 def test_umlauts_in_a_description_stay_readable() -> None:
     text = generate_cwl("app", [{"id": "x", "type": "STRING", "description": "Höchstgeschwindigkeit"}], DOCKERFILE)
     assert "Höchstgeschwindigkeit" in text

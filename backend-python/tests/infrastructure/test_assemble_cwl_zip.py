@@ -30,3 +30,14 @@ def test_an_import_out_of_the_documents_folder_puts_the_documents_one_folder_dow
     main_folder = posixpath.dirname("workflow/workflow/my-wf.cwl")
     for stored in ("../types/t.yml", "../../shared/s.yml", "a.cwl"):
         assert posixpath.normpath(posixpath.join(main_folder, stored)) in names
+
+
+def test_the_job_file_lies_next_to_the_main_document() -> None:
+    _, flat = assemble_cwl_zip("My WF", "class: Workflow", [("a.cwl", "a")], inputs_yaml="x: 1\n")
+    assert entries(flat) == ["a.cwl", "my-wf-inputs.yaml", "my-wf.cwl"]
+
+    # where the documents move a folder down, the job file moves with them
+    _, nested = assemble_cwl_zip(
+        "My WF", "class: Workflow", [("a.cwl", "a")], [("../types/t.yml", "t")], inputs_yaml="x: 1\n"
+    )
+    assert "workflow/my-wf-inputs.yaml" in entries(nested)

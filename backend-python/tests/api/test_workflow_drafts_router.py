@@ -150,6 +150,7 @@ async def test_a_canvas_running_a_workflow_exports_its_whole_tree(
     assert sorted(archive.namelist()) == [
         "inner/cwl/clean-tracks.cwl",
         "inner/inner.cwl",
+        "outer-inputs.yaml",
         "outer.cwl",
         "read-tracks.cwl",
     ]

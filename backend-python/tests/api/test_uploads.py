@@ -235,6 +235,7 @@ async def test_a_workflow_archive_creates_its_nested_workflows_along(
             "cwl/clean-tracks.cwl",
             "cwl/inner/clean-tracks.cwl",
             "cwl/inner/inner.cwl",
+            "track-pipeline-inputs.yaml",
             "track-pipeline.cwl",
         ]
     assert unresolved_runs(download.content) == []

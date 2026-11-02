@@ -129,6 +129,7 @@ def assemble_cwl_zip(
     pipeline_cwl: str,
     step_files: list[tuple[str, str]],
     extra_files: list[tuple[str, str]] | None = None,
+    inputs_yaml: str | None = None,
 ) -> tuple[str, bytes]:
     """Zip a pipeline CWL together with its step CWLs, one consistent layout.
 
@@ -144,6 +145,8 @@ def assemble_cwl_zip(
       - extras:    ``$import``/``$include`` targets, written at their *paths* next to the
                    document importing them (e.g. ``types/spatial.yml``) rather than
                    flattened, so the import in the CWL still resolves.
+      - job file:  ``{slug}-inputs.yaml`` next to the main doc, if given - like the
+                   ``inputs.yaml`` of a tool's bundle, so the archive runs as is.
 
     Returns ``(archive_filename, zip_bytes)``.
     """
@@ -166,6 +169,8 @@ def assemble_cwl_zip(
             archive.writestr(_archive_path(base, name), content)
         for path, content in extra_files or []:
             archive.writestr(_archive_path(base, path), content)
+        if inputs_yaml is not None:
+            archive.writestr(_archive_path(base, f"{slug}-inputs.yaml"), inputs_yaml)
 
     return f"{slug}.zip", buffer.getvalue()
 
@@ -322,13 +327,14 @@ def build_workflow_document(
 
 
 def generate_workflow_inputs_yaml(workflow_name: str, workflow_doc: dict[str, Any]) -> str:
-    """A job file (inputs.yaml) for a generated workflow: one entry per workflow input,
-    ready for `cwltool <workflow>.cwl <this file>`.
+    """A job file (inputs.yaml) for a workflow: one entry per workflow input, ready for
+    `cwltool <workflow>.cwl <this file>`.
 
-    Reads the inputs of the very document build_workflow_document produced, so the two
-    files always agree. Those inputs are the File ports nothing on the canvas feeds - a
-    placeholder path to fill in - and every step's configuration, pre-filled with the
-    value it defaults to in the .cwl, to be changed right here.
+    Reads the inputs of the workflow document itself, so the two files always agree. For
+    one build_workflow_document produced, those are the File ports nothing on the canvas
+    feeds - a placeholder path to fill in - and every step's configuration, pre-filled with
+    the value it defaults to in the .cwl, to be changed right here. A hand-written workflow's
+    inputs aren't named `<step>__<port>` - they are listed as they are, without step headings.
     """
     slug = safe_workflow_slug(workflow_name)
     lines = [
@@ -348,17 +354,21 @@ def generate_workflow_inputs_yaml(workflow_name: str, workflow_doc: dict[str, An
         lines += ["", "# --- Input data ---"]
         for input_id, definition in data.items():
             step_id, _, port_name = input_id.partition("__")
+            label = f"{port_name} of {step_id}" if port_name else input_id
             lines.append("")
-            lines.append(f"# {port_name} of {step_id} ({describe_type(definition.get('type'))})")
+            lines.append(f"# {label} ({describe_type(definition.get('type'))})")
             lines.extend(_placeholder_entry(input_id, port_name or input_id, definition.get("type")))
 
     if config:
         lines += ["", "# --- Step configuration ---"]
-        current_step = None
+        current_step: str | None = ""  # "" - before the first entry
         for input_id, definition in config.items():
-            step_id, _, port_name = input_id.partition("__")
+            group, _, port_name = input_id.partition("__")
+            # not a generated `<step>__<port>` id: no step to group it under
+            step_id = group if port_name else None
+            port_name = port_name or input_id
             if step_id != current_step:
-                lines += ["", f"# {step_id}"]
+                lines += ["", f"# {step_id}"] if step_id is not None else [""]
                 current_step = step_id
             note = describe_type(definition.get("type"))
             if "default" not in definition:

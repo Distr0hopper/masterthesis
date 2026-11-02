@@ -63,7 +63,13 @@ async def test_a_workflow_downloads_although_a_nested_one_runs_another_version_o
 
     assert response.status_code == 200, response.text
     archive = zipfile.ZipFile(io.BytesIO(response.content))
-    assert sorted(archive.namelist()) == ["clean.cwl", "inner/clean.cwl", "inner/inner.cwl", "outer.cwl"]
+    assert sorted(archive.namelist()) == [
+        "clean.cwl",
+        "inner/clean.cwl",
+        "inner/inner.cwl",
+        "outer-inputs.yaml",
+        "outer.cwl",
+    ]
     assert archive.read("clean.cwl").decode().endswith("# v2\n")
     assert archive.read("inner/clean.cwl").decode().endswith("# v1\n")
     assert unresolved_runs(response.content) == []
@@ -96,7 +102,7 @@ async def test_a_canvas_running_a_workflow_exports_it_in_its_own_folder(
 
     assert response.status_code == 200, response.text
     names = sorted(zipfile.ZipFile(io.BytesIO(response.content)).namelist())
-    assert names == ["inner/clean.cwl", "inner/inner.cwl", "other.cwl", "outer.cwl"]
+    assert names == ["inner/clean.cwl", "inner/inner.cwl", "other.cwl", "outer-inputs.yaml", "outer.cwl"]
     assert unresolved_runs(response.content) == []
 
 
@@ -121,3 +127,31 @@ async def test_a_workflow_downloads_with_the_current_descriptions_of_its_tree(
     archive = zipfile.ZipFile(io.BytesIO(response.content))
     assert yaml.safe_load(archive.read("outer.cwl"))["doc"] == "New workflow text"
     assert yaml.safe_load(archive.read("clean.cwl"))["doc"] == "New tool text"
+
+
+async def test_a_workflow_downloads_with_a_job_file_for_its_inputs(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    # like a tool's bundle carries an inputs.yaml - here for a hand-written workflow, whose
+    # inputs aren't the builder's `<step>__<port>` ids
+    owner = user()
+    clean = tool("clean", owner)
+    outer = workflow("outer", owner, clean)
+    outer.cwl_content = pipeline("clean").replace(
+        "inputs: {}", "inputs:\n  tracks: File\n  maxspeed: {type: double, default: 20}\n  label: string?"
+    )
+    await save(sessions, owner, clean)
+    await save(sessions, outer)
+
+    response = await client.get(f"/components/{outer.id}/download")
+
+    assert response.status_code == 200, response.text
+    job_file = zipfile.ZipFile(io.BytesIO(response.content)).read("outer-inputs.yaml").decode()
+    assert yaml.safe_load(job_file) == {
+        "tracks": {"class": "File", "path": "/path/to/tracks"},
+        "maxspeed": 20,
+        "label": None,
+    }
+    assert "cwltool outer.cwl outer-inputs.yaml" in job_file
+    assert "# tracks (File)" in job_file
+    assert "# maxspeed (double)" in job_file

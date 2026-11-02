@@ -146,3 +146,24 @@ def test_an_output_type_only_the_component_resolves_is_still_collected_by_the_st
     doc = build_workflow_document("Longest", [node("m", "length")], [], {"length": LENGTH})
     assert "step_max_line_length__spec" not in doc["outputs"]
     assert doc["steps"]["step_max_line_length"]["out"] == ["maxLengthKm", "result", "log", "console", "spec"]
+
+
+def test_a_hand_written_workflows_inputs_are_listed_without_step_headings() -> None:
+    doc = {
+        "inputs": {
+            "tracks": {"type": "File"},
+            "step_filter__threshold": {"type": "double", "default": 0.5},
+            "maxspeed": {"type": "double?"},
+        }
+    }
+    text = generate_workflow_inputs_yaml("Hand made", doc)
+
+    assert yaml.safe_load(text) == {
+        "tracks": {"class": "File", "path": "/path/to/tracks"},
+        "step_filter__threshold": 0.5,
+        "maxspeed": None,
+    }
+    assert "# tracks (File)" in text
+    assert "# step_filter" in text
+    assert "# maxspeed (double?)" in text
+    assert "#  of " not in text and "# maxspeed\n" not in text

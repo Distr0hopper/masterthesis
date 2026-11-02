@@ -227,7 +227,7 @@ class WorkflowDraftService:
         return spec
 
     async def export_to_zip(self, draft: WorkflowDraft) -> tuple[str, bytes]:
-        """Generate the main Workflow CWL plus one file per step, zipped.
+        """Generate the main Workflow CWL plus one file per step and its job file, zipped.
 
         A node running a workflow brings its whole tree along - the nested pipeline, the
         step documents below it and anything they import - in a folder of its own, where
@@ -256,6 +256,7 @@ class WorkflowDraftService:
             render_workflow_cwl({**generated.document, "steps": steps}),
             files,
             sorted(layout.imported.items()),
+            inputs_yaml=generate_workflow_inputs_yaml(draft.name, generated.document),
         )
         logger.info(f"Generated archive for draft {draft.id}: {len(files)} step file(s)")
         return filename, zip_bytes

@@ -136,7 +136,9 @@ export function WorkflowTopBar({
               <FileArchive className="mt-0.5 h-4 w-4 text-slate-500" />
               <span className="flex flex-col">
                 CWL archive (.zip)
-                <span className="text-xs text-slate-500">The workflow with every step document it runs</span>
+                <span className="text-xs text-slate-500">
+                  The workflow with every step document it runs and its inputs.yaml
+                </span>
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem className="cursor-pointer items-start" onSelect={onExportInputs}>

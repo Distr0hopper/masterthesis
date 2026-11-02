@@ -202,7 +202,7 @@ export function ComponentHeader({ model, backTo, backLabel, onDeleted }: Compone
     });
   };
 
-  // a tool downloads as its run bundle, a workflow as its whole tree - both through apiClient,
+  // a tool downloads as its run bundle, a workflow as its whole tree plus a job file - both through apiClient,
   // so the owner of a draft is authorized
   const handleDownload = () => {
     const download = model.kind === 'tool' ? downloadToolBundle : downloadComponent;

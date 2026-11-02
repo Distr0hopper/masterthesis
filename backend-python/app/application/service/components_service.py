@@ -1,7 +1,7 @@
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends
 
@@ -12,18 +12,18 @@ from app.application.commands.registry import (
     is_logged_in,
     is_owner,
     is_publishable,
+    is_readable_by,
     is_undeprecatable,
     unpublish_window,
     within_unpublish_window_now,
-    is_readable_by,
 )
 from app.application.exception.component_exceptions import (
     ComponentHasDeprecatedParentsError,
     ComponentHasLockedParentsError,
     ComponentHasPublicParentsError,
-    ComponentsWithoutDomainsError,
     ComponentNameAlreadyExistsError,
     ComponentNotFoundError,
+    ComponentsWithoutDomainsError,
     ComponentUsedByOthersError,
     InvalidCwlError,
     MissingCommandPayloadError,
@@ -56,8 +56,13 @@ from app.domain.models.user import User
 from app.domain.pagination.pagination import PaginatedList
 from app.domain.repository.components_repository import ComponentListFilter
 from app.infrastructure.cwl.canvas_graph import canvas_component_ids
-from app.infrastructure.cwl.cwl_parser import extract_parameters, extract_schema_urls, inject_description
-from app.infrastructure.cwl.workflow_generator import assemble_cwl_zip
+from app.infrastructure.cwl.cwl_parser import (
+    extract_input_declarations,
+    extract_parameters,
+    extract_schema_urls,
+    inject_description,
+)
+from app.infrastructure.cwl.workflow_generator import assemble_cwl_zip, generate_workflow_inputs_yaml
 from app.infrastructure.cwl.workflow_parser import retarget_steps
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
 from app.infrastructure.format_service.format_service_client import FormatServiceClient
@@ -717,7 +722,8 @@ class ComponentsService:
     async def get_download(self, component: Component) -> Download:
         """A tool downloads as its .cwl document; a workflow as a zip of its pipeline plus
         every step document of its tree and every file any of them imports - each nested
-        workflow in a folder of its own (see ArchiveLayout)."""
+        workflow in a folder of its own (see ArchiveLayout) - and a job file for its inputs,
+        like the inputs.yaml of a tool's bundle."""
         if component.is_tool:
             return Download(
                 filename=f"{component.name}-v{component.version}.cwl",
@@ -738,8 +744,18 @@ class ComponentsService:
             ),
             self.laid_out_documents(layout),
             sorted(layout.imported.items()),
+            inputs_yaml=generate_workflow_inputs_yaml(component.name, self._inputs_document(component.cwl_content)),
         )
         return Download(filename=filename, content=content, media_type="application/zip")
+
+    @staticmethod
+    def _inputs_document(cwl_content: str) -> dict[str, Any]:
+        """A stored workflow's inputs in the shape generate_workflow_inputs_yaml reads -
+        builder-generated or hand-written, as its document declares them."""
+        inputs: dict[str, Any] = {}
+        for name, (cwl_type, default) in extract_input_declarations(cwl_content).items():
+            inputs[name] = {"type": cwl_type} if default is None else {"type": cwl_type, "default": default}
+        return {"inputs": inputs}
 
     @staticmethod
     def laid_out_documents(layout: ArchiveLayout) -> list[tuple[str, str]]:

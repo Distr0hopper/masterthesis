@@ -96,12 +96,24 @@ Die Domänengrenze liegt an der Kante `write-shapefile → MaxLineLength`. Genau
 - **Ausgabe:** `maxLengthKm: double`, z. B. über `stdout` + `loadContents` + `outputEval: $(parseFloat(self[0].contents))`. Optional zusätzlich die ID des Tracks mit der längsten Strecke.
 - **Achtung CRS:** `mt_track_lines` liefert EPSG:4326 (lon/lat). Die Länge muss **geodätisch** berechnet werden (pyproj `Geod`, sf/s2 oder SpatiaLite `ST_Length(geom, 1)`). Planare Fishnet-Geometrie wäre hier falsch. Alternativ deklariert man `sos:expectedCRS` und projiziert vorher.
 - **Umsetzung:** (a) ein kleines Python-Tool (GeoPandas/pyproj) im eigenen Docker-Image: schnell gebaut und gut testbar. (b) ein neues Binary in Fishnet: passt besser ins EO-Ökosystem, ist aber mehr Aufwand (C++23, die Apps sind auf Polygone typisiert).
+- **Umgesetzt (02.11.), Option (a), als Proof of Concept:** `eo-tools/max-line-length/max-line-length.cwl`.
+  - Gemessen wird die Gesamtlänge der Linie pro Tier (offener Punkt 8 ist damit vorläufig entschieden), und zwar geodätisch mit `pyproj.Geod` auf WGS84. Andere CRS werden vorher nach EPSG:4326 projiziert.
+  - Die CWL ist eigenständig: Das Python-Skript ist über `InitialWorkDirRequirement` eingebettet, das Image wird aus dem eingebetteten `dockerFile` gebaut (`python:3.12-slim` + `pyogrio`/`shapely`/`pyproj`). Wie bei `write-shapefile-lines` lässt sich so die einzelne Datei hochladen.
+  - Eingang `lines`: `eo:Vector`, `sos:expectedGeometryType: "LineString"`, Shapefile-Nebendateien optional. Ausgänge `maxLengthKm` (`double`), `longestFeature` (`string`, Wert von `idField` oder Feature-ID) und `result.json`. Statt `stdout` wird eine JSON-Datei geschrieben, damit beide Werte aus einer Datei gelesen werden können.
+- **Getestet mit `cwltool`:**
+  - Auf der Ausgabe von `write-shapefile-lines` (aus `input1.rds`): **14,809 km**, Track „Paula white (deploy_id:1002816690)“. Das ist derselbe Wert, den R mit `st_length(mt_track_lines(...))` liefert. Der Track mit nur einer Ortung (0 km) bricht nichts ab.
+  - Dieselben Linien als Shapefile und als GeoPackage in UTM 32N (EPSG:32632) ergeben ebenfalls 14,809 km.
+  - Eine Datei, die als `eo:GeoTIFF` deklariert ist, lehnt cwltool ab, weil sie nicht zu `eo:Vector` passt. Auch zur Laufzeit wird also die Ontologie geprüft, nicht nur im Builder.
 
 ### 3.4 Was das Repository dabei zeigt bzw. noch nicht kann
 
 - `sos:expectedGeometryType` wird bei uns **nirgends ausgewertet**, weder im Backend noch im Frontend oder Packager. Eine Kante `Polygon → LineString` mit GeoPackage auf beiden Seiten gilt heute als `compatible`. Gerade dieser Fall würde gut zeigen, warum die Formatprüfung allein nicht reicht.
 - Die MoveApps-Ports haben `format: "rds"`, also einen bloßen String ohne Ontologie. Kanten zwischen MoveApps-Schritten bleiben deshalb vermutlich `unverified`. Ob ein Format `RDS`/`move2` in eine Ontologie gehört, ist eine offene Frage (5.).
 - Ein Workflow-Output vom Typ `double` (kein File) muss im Builder und bei der Port-Extraktion noch end-to-end ausprobiert werden. Ranking und Frames betrachten nur File-Outputs.
+  - **Befund beim ersten Export (02.11.):** Der Builder-Export (`workflow_generator.py`) gab nur File-Ausgaben nach außen. `maxLengthKm` fehlte als Workflow-Ergebnis und war nur über `result.json` zu sehen. Außerdem ging bei den Ausgaben das `?` verloren: Aus `error_log: File?` wurde ein Pflicht-`File`.
+  - **Behoben:** Der Generator übernimmt jetzt jede Ausgabe mit ihrem Typ genau so, wie das Tool sie deklariert (`extract_output_types`, analog zu `config_types` bei den Eingängen). `stdout`/`stderr` werden zu `File`. Typen, die nur im Tool-Dokument auflösbar sind, bleiben im `out` des Steps, werden aber keine Workflow-Ausgabe.
+  - **Neu erzeugt und mit cwltool ausgeführt:** Der Workflow liefert `step_max_line_length__maxLengthKm: 10.13` und `__longestFeature` direkt (mit `maxspeed` = 10).
+  - **Bleibt:** eine Warnung an der Kante `lines_gpkg` (`File?`) → `lines` (`File`). Sie kommt aus den Tool-Deklarationen und nicht aus dem Generator, und der Lauf ist davon nicht betroffen.
 
 ---
 

@@ -2,6 +2,7 @@ import yaml
 
 from app.domain.models.parameter import Parameter, ParameterDirection
 from app.infrastructure.cwl.cwl_parser import (
+    extract_output_types,
     extract_parameters,
     generate_inputs_yaml,
     inject_cwl_version,
@@ -159,3 +160,26 @@ outputs:
         ("bare", ParameterDirection.INPUT): "string",
         ("cleaned", ParameterDirection.OUTPUT): "File",
     }
+
+
+def test_output_types_keep_what_the_parameter_flattens() -> None:
+    cwl = """\
+cwlVersion: v1.2
+class: CommandLineTool
+inputs: {}
+outputs:
+  log: File?
+  km: {type: double, outputBinding: {glob: result.json}}
+  console: stdout
+  files: {type: {type: array, items: File}}
+"""
+    assert extract_output_types(cwl) == {
+        "log": "File?",
+        "km": "double",
+        "console": "stdout",
+        "files": {"type": "array", "items": "File"},
+    }
+
+
+def test_output_types_of_a_broken_document_are_empty() -> None:
+    assert extract_output_types("outputs: [unclosed") == {}

@@ -29,8 +29,11 @@ class PortSpec:
     name: str
     #: parameter name -> cwl type, for File-typed inputs
     file_inputs: dict[str, str] = field(default_factory=dict)
-    #: parameter name -> cwl type, for File-typed outputs
-    file_outputs: dict[str, str] = field(default_factory=dict)
+    #: parameter name -> the output's type exactly as the component's document declares it
+    #: (`File?`, `double`, `stdout`, ...), for every output - File or not. The stored
+    #: Parameter type is lossy (no `?`), and an optional output declared as required makes
+    #: the workflow fail when the step doesn't produce it
+    outputs: dict[str, Any] = field(default_factory=dict)
     #: parameter name -> cwl type, for non-File inputs (the configurable knobs)
     config_inputs: dict[str, str] = field(default_factory=dict)
     #: parameter name -> the knob's type exactly as the component's document declares it
@@ -67,6 +70,14 @@ def portable_type(cwl_type: Any) -> Any | None:
         if cwl_type.get("type") == "enum" and isinstance(symbols, list) and all(isinstance(s, str) for s in symbols):
             return {"type": "enum", "symbols": symbols}
     return None
+
+
+def output_type(cwl_type: Any) -> Any | None:
+    """The type to declare a workflow output with, or None if it can't be redeclared (see
+    portable_type). A tool's `stdout`/`stderr` shorthand is a File once it leaves the tool."""
+    if cwl_type in ("stdout", "stderr"):
+        return "File"
+    return portable_type(cwl_type)
 
 
 def _base_type(cwl_type: str) -> str:
@@ -279,16 +290,21 @@ def build_workflow_document(
         steps[step_id] = {
             "run": cwl_filename_for(spec.name),
             "in": step_in,
-            "out": list(spec.file_outputs.keys()),
+            "out": list(spec.outputs.keys()),
         }
 
-    # anything no downstream step consumes is a result of the workflow
+    # anything no downstream step consumes is a result of the workflow - a File, or a value
+    # like a computed double
     workflow_outputs: dict[str, Any] = {}
     for node in ordered_nodes:
         spec = ports[node["data"]["componentId"]]
         step_id = step_ids[node["id"]]
-        for port_name, cwl_type in spec.file_outputs.items():
+        for port_name, declared_type in spec.outputs.items():
             if (node["id"], port_name) in consumed:
+                continue
+            cwl_type = output_type(declared_type)
+            if cwl_type is None:
+                # a type only the component's document resolves - still in the step's `out`
                 continue
             workflow_outputs[f"{step_id}__{port_name}"] = {
                 "type": cwl_type,

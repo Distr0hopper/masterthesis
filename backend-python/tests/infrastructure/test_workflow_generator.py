@@ -6,9 +6,9 @@ from app.infrastructure.cwl.workflow_generator import (
     generate_workflow_inputs_yaml,
 )
 
-THIN = PortSpec(name="Thin Data", file_inputs={"input_rds": "File"}, file_outputs={"output_rds": "File"})
-OUTLIERS = PortSpec(name="Remove Outliers", file_inputs={"input_rds": "File"}, file_outputs={"output_rds": "File"})
-MERGE = PortSpec(name="Merge", file_inputs={"tracks": "File[]"}, file_outputs={"merged": "File"})
+THIN = PortSpec(name="Thin Data", file_inputs={"input_rds": "File"}, outputs={"output_rds": "File"})
+OUTLIERS = PortSpec(name="Remove Outliers", file_inputs={"input_rds": "File"}, outputs={"output_rds": "File"})
+MERGE = PortSpec(name="Merge", file_inputs={"tracks": "File[]"}, outputs={"merged": "File"})
 
 
 def node(node_id: str, component_id: str) -> dict:
@@ -57,7 +57,7 @@ def test_header_names_the_matching_workflow_file() -> None:
 FILTER = PortSpec(
     name="Filter",
     file_inputs={"input_rds": "File"},
-    file_outputs={"output_rds": "File"},
+    outputs={"output_rds": "File"},
     config_inputs={"threshold": "double", "mode": "{'type': 'enum'}", "label": "string", "seed": "int", "spec": "Spec"},
     config_types={
         "threshold": "double",
@@ -110,3 +110,39 @@ def test_job_file_lists_the_step_configuration_with_its_values() -> None:
     assert set(job) == set(doc["inputs"])
     assert "# seed (int, required)" in text
     assert "# mode (enum: fast, exact)" in text
+
+
+LENGTH = PortSpec(
+    name="Max Line Length",
+    file_inputs={"lines": "File"},
+    outputs={"maxLengthKm": "double", "result": "File", "log": "File?", "console": "stdout", "spec": "types.yml#Spec"},
+)
+LINES = PortSpec(name="Lines", file_inputs={"input_rds": "File"}, outputs={"lines_gpkg": "File?", "error_log": "File?"})
+
+
+def test_unconsumed_outputs_of_any_type_are_workflow_outputs_with_their_declared_type() -> None:
+    doc = build_workflow_document(
+        "Longest",
+        [node("l", "lines"), node("m", "length")],
+        [{"source": "l", "target": "m", "sourceHandle": "lines_gpkg", "targetHandle": "lines"}],
+        {"lines": LINES, "length": LENGTH},
+    )
+
+    # a value like the computed double is a result too, not just Files
+    assert doc["outputs"]["step_max_line_length__maxLengthKm"] == {
+        "type": "double",
+        "outputSource": "step_max_line_length/maxLengthKm",
+    }
+    # an optional output stays optional - declared as File it fails a run that skips it
+    assert doc["outputs"]["step_lines__error_log"]["type"] == "File?"
+    assert doc["outputs"]["step_max_line_length__log"]["type"] == "File?"
+    # stdout is a tool-only shorthand - outside the tool it is a File
+    assert doc["outputs"]["step_max_line_length__console"]["type"] == "File"
+    # consumed by the next step, so not a result
+    assert "step_lines__lines_gpkg" not in doc["outputs"]
+
+
+def test_an_output_type_only_the_component_resolves_is_still_collected_by_the_step() -> None:
+    doc = build_workflow_document("Longest", [node("m", "length")], [], {"length": LENGTH})
+    assert "step_max_line_length__spec" not in doc["outputs"]
+    assert doc["steps"]["step_max_line_length"]["out"] == ["maxLengthKm", "result", "log", "console", "spec"]

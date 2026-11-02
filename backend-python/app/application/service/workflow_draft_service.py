@@ -37,7 +37,7 @@ from app.infrastructure.cwl.canvas_graph import (
     parse_canvas,
     topological_sort,
 )
-from app.infrastructure.cwl.cwl_parser import extract_input_declarations
+from app.infrastructure.cwl.cwl_parser import extract_input_declarations, extract_output_types
 from app.infrastructure.cwl.workflow_generator import (
     PortSpec,
     assemble_cwl_zip,
@@ -211,10 +211,10 @@ class WorkflowDraftService:
         # uniform over the composite: a nested workflow exposes its ports exactly like a tool
         spec = PortSpec(name=component.name)
         declarations = extract_input_declarations(component.cwl_content)
+        output_types = extract_output_types(component.cwl_content)
         for parameter in component.parameters:
             if parameter.direction == ParameterDirection.OUTPUT:
-                if _is_file_type(parameter.cwl_type):
-                    spec.file_outputs[parameter.name] = parameter.cwl_type
+                spec.outputs[parameter.name] = output_types.get(parameter.name) or parameter.cwl_type
             elif _is_file_type(parameter.cwl_type):
                 spec.file_inputs[parameter.name] = parameter.cwl_type
             else:

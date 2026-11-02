@@ -210,6 +210,22 @@ def extract_input_declarations(cwl_content: str) -> dict[str, tuple[Any, Any]]:
     return declarations
 
 
+def extract_output_types(cwl_content: str) -> dict[str, Any]:
+    """{output name: type} exactly as the document declares them (`File?`, `double`,
+    `stdout`, ...) - the output counterpart of extract_input_declarations. Never raises;
+    an output without a type maps to None."""
+    try:
+        doc: Any = load_cwl(cwl_content)
+    except YAMLError:
+        return {}
+    if not isinstance(doc, dict):
+        return {}
+    return {
+        name: definition.get("type") if isinstance(definition, dict) else definition
+        for name, definition in normalize_idmap(doc.get("outputs"), "id").items()
+    }
+
+
 def extract_cwl_type(cwl_content: str) -> str | None:
     try:
         doc: Any = load_cwl(cwl_content)

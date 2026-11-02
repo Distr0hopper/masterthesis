@@ -119,6 +119,8 @@ export interface ExistingComponentDto {
   domains: ComponentDomain[];
   status: ComponentStatus;
   createdAt: string;
+  /** its owner - whom to contact when you can't add a version yourself */
+  createdBy: ComponentCreatorDto | null;
   /** only ever true for a tool lineage you own - a workflow's versions come from the builder */
   canAddVersion: boolean;
 }
@@ -295,6 +297,8 @@ export interface ComponentListQueryParams extends PageParams<ComponentListItemDt
   kind?: ComponentKind;
   domain?: ComponentDomain[];
   excludeMine?: boolean;
+  /** only this user's published components - their profile's list */
+  createdBy?: string;
   favoritesOnly?: boolean;
   search?: string;
   includeParameters?: boolean;

@@ -45,6 +45,8 @@ async def list_components(
     domain: Annotated[list[str] | None, Query(json_schema_extra={"items": {"enum": VALID_DOMAINS}})] = None,
     favorites_only: Annotated[bool, Query(alias="favoritesOnly")] = False,
     exclude_mine: Annotated[bool, Query(alias="excludeMine")] = False,
+    #: only this user's components - the list on their profile
+    created_by: Annotated[uuid.UUID | None, Query(alias="createdBy")] = None,
     search: Annotated[str | None, Query()] = None,
     include_parameters: Annotated[bool, Query(alias="includeParameters")] = False,
     rank_against: Annotated[list[uuid.UUID] | None, Query(alias="rankAgainst")] = None,
@@ -68,6 +70,7 @@ async def list_components(
     filter = ComponentListFilter(
         kind=kind,
         domains=domain or [],
+        created_by=created_by,
         exclude_created_by=exclude_created_by,
         favorited_by=favorited_by,
         search=search,

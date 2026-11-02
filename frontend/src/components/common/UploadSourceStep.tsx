@@ -9,7 +9,7 @@ interface UploadSourceStepProps {
   /** problems found while reading the source that block continuing */
   issues?: ReactNode[];
   /** the source couldn't be read at all */
-  error?: string;
+  error?: ReactNode;
   /** non-blocking information about what was read */
   notice?: ReactNode;
   isReading?: boolean;

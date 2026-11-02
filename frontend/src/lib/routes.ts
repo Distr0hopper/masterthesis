@@ -20,6 +20,8 @@ export const ROUTES = {
   builderNew: '/builder/new',
   builderWorkflow: (id: string) => `/builder/${id}`,
   profile: '/profile',
+  /** another user's public profile - who they are, how to reach them, what they published */
+  userProfile: (id: string) => `/users/${id}`,
   login: '/login',
 } as const;
 

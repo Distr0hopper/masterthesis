@@ -147,6 +147,7 @@ describe('validateConfigs - a name already taken', () => {
       domains: [],
       status: ComponentStatus.PUBLISHED,
       createdAt: '2026-01-01T00:00:00Z',
+      createdBy: null,
       canAddVersion: false,
     };
     expect(validateConfigs([preview], configs, { a: { takenBy } }).a).toBe(

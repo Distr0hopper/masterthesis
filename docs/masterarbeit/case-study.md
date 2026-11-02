@@ -73,13 +73,22 @@ Die Domänengrenze liegt an der Kante `write-shapefile → MaxLineLength`. Genau
 - Für die Verkettung braucht Schritt 2 einen Port wie:
   ```yaml
   lines_gpkg:
-    type: File
+    type: File?   # optional: fehlt, wenn lins oder gpkg aus sind
     format: eo:GeoPackage
     sos:expectedGeometryType: "LineString"
     outputBinding: {glob: "artifacts/*_lines.gpkg"}
   ```
 - Würde man stattdessen `artifacts` (File[]) an einen File-Eingang hängen, wäre das nach `port_check.py` erlaubt, weil es als Scatter gilt. Das wäre aber fachlich falsch, weil dann auch die Punkte-ZIP verarbeitet würde.
 - **Optionen:** (a) die generierte CWL von Hand ergänzen und als Tool hochladen, (b) ein Override im Packager („zusätzliche Outputs“ pro Repo), (c) ein `ExpressionTool`, das die Datei per Namen aus `artifacts` herausgreift. Für die Arbeit spricht viel für (a), weil man daran gut zeigen kann, wo automatisches Packaging an seine Grenze kommt: Die Semantik der Artefakte steht nirgends maschinenlesbar.
+- **Entscheidung: (a), als eigenes Tool mit manuellem Upload.** Die ergänzte CWL wird nicht als neue Version von `write-shapefile` hochgeladen, sondern als eigene Lineage (z. B. `write-shapefile-lines`, Quelle `MANUAL_UPLOAD`). Grund dafür sind zwei Regeln des Backends:
+  - Eine paketierte Lineage nimmt keinen Upload an. Ihre Versionen kommen nur aus dem GitHub-Repo (`ToolsService.add_uploaded_version` → `PackagedToolCannotTakeUploadError`).
+  - Bei paketierten Tools verwirft das Backend alle Formate der CWL (`ComponentsService.parse_ports`). Es übernimmt nur Formate aus handgeschriebenen Dokumenten.
+- **Umgesetzt (31.10.):** `automated-packaging/generated/write-shapefile-lines/write-shapefile-lines.cwl`, abgeleitet aus der paketierten v1. Gegenüber der Vorlage geändert sind nur `$namespaces`/`$schemas`, der Port `lines_gpkg` und die Defaults (`lins`/`gpkg` = true, `pts` = false). Ein Lauf mit `cwltool` auf `input1.rds` endet erfolgreich: `lines_gpkg` enthält 28 `LINESTRING`-Features in EPSG:4326, und cwltool setzt `format: eo:GeoPackage` an der Ausgabedatei.
+- **Begründung der zweiten Regel:** Ein `format` ist eine Zusicherung über den Inhalt einer Datei, und auf dieser Zusicherung baut die Kompatibilitätsprüfung auf (GeoPackage ⊑ Vector → `compatible`). Der Packager kennt nur `appspec.json`, und darin steht nichts über Dateiformate. Er kann eine solche Zusicherung also nicht geben. Ein frühes Beispiel dafür war das pauschale `format: "rds"`, das der Generator an jeden Port schrieb, ohne es zu prüfen. Die Formate eines paketierten Tools kommen deshalb nur aus Quellen, die ein Mensch verantwortet:
+  - im Review-Schritt als manuelles Format-Label (nur zur Anzeige, ohne Einfluss auf die Prüfung, z. B. „RDS“),
+  - oder, wie hier, über einen manuellen Upload, dessen Autor für die Angaben einsteht.
+- **Abgrenzung:** EO-Tools betrifft die Regel nicht. Der Packager verarbeitet nur MoveApps-R-Apps, Repos wie Sympolis lehnt er ab (`NotAMoveAppsRepoError`). EO-Tools kommen immer mit ihrer handgeschriebenen CWL als manueller Upload, und ihre `eo:`-Formate werden normal aufgelöst. `AUTOMATED_PACKAGING` heißt also „CWL vom Generator erzeugt“, nicht „Tool stammt aus GitHub“.
+- **Konsequenz für Option (b):** Ein Packager-Override für zusätzliche Outputs würde mit der zweiten Regel kollidieren, denn das Backend würde die Formate wieder verwerfen. Option (b) setzt deshalb voraus, dass man diese Regel aufweicht. Formate aus einer von Menschen gepflegten Override-Datei müssten dann als vertrauenswürdig gelten. Das ist ein möglicher Ausblick, wird hier aber bewusst nicht umgesetzt.
 
 ### 3.3 Schritt 3 neu bauen: `MaxLineLength`
 

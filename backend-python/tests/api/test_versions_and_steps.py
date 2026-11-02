@@ -148,6 +148,43 @@ async def test_someone_elses_repo_is_previewed_but_not_packaged_again(
     assert preview.json()["existing"]["name"] == "remove-outliers"
     body = {"repoUrl": REPO, "domains": ["animal_behavior"]}
     assert (await client.post("/tools/package", json=body, headers=bearer(stranger))).status_code == 403
+    # ... and names them, so the stranger knows whom to ask
+    assert preview.json()["existing"]["createdBy"]["id"] == str(owner.id)
+    assert preview.json()["existing"]["canAddVersion"] is False
+
+
+async def test_a_public_tool_with_a_newer_draft_is_shown_as_its_public_version(
+    client: httpx.AsyncClient, sessions: SessionFactory, github: FakePackagingService
+) -> None:
+    owner, stranger = user(), user()
+    public = packaged("remove-outliers", owner)
+    draft = packaged("remove-outliers", owner, commit="c2", status=ComponentStatus.DRAFT, version=2)
+    await save(sessions, owner, stranger, public, draft)
+    github.commit = "c3"
+
+    # not refused as if nothing were published - the stranger sees v1, and whom to ask
+    preview = await client.post("/tools/package/preview", json={"repoUrl": REPO}, headers=bearer(stranger))
+    assert preview.status_code == 200, preview.text
+    existing = preview.json()["existing"]
+    assert (existing["id"], existing["version"], existing["canAddVersion"]) == (str(public.id), 1, False)
+    # the owner works on from their draft
+    preview = await client.post("/tools/package/preview", json={"repoUrl": REPO}, headers=bearer(owner))
+    assert preview.json()["existing"]["id"] == str(draft.id)
+
+
+async def test_someone_elses_draft_of_a_repo_stays_hidden_but_names_its_owner(
+    client: httpx.AsyncClient, sessions: SessionFactory, github: FakePackagingService
+) -> None:
+    owner, stranger = user(), user()
+    owner.first_name, owner.last_name = "Jane", "Doe"
+    await save(sessions, owner, stranger, packaged("remove-outliers", owner, status=ComponentStatus.DRAFT))
+
+    preview = await client.post("/tools/package/preview", json={"repoUrl": REPO}, headers=bearer(stranger))
+
+    assert preview.status_code == 403
+    body = preview.json()
+    assert "remove-outliers" not in preview.text
+    assert body["owner"] == {"id": str(owner.id), "email": owner.email, "firstName": "Jane", "lastName": "Doe"}
 
 
 # --- tool commands: repackage, format labels ----------------------------------------------

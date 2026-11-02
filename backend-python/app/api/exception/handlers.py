@@ -3,7 +3,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dto.common import ErrorResponse
-from app.api.exception.exceptions import ForbiddenException
+from app.api.dto.tool import RepoPackagedByOtherUserErrorResponse
+from app.api.exception.exceptions import ForbiddenException, RepoPackagedByOtherUserException
 from app.application.exception.auth_exceptions import InvalidTokenError
 from app.application.exception.component_exceptions import (
     AlreadyPackagedError,
@@ -29,6 +30,7 @@ from app.application.exception.component_exceptions import (
 )
 from app.application.exception.favorites_exceptions import FavoritesRequireAuthError
 from app.application.exception.otp_exceptions import OtpRequestRateLimitedError
+from app.application.exception.user_exceptions import UserNotFoundError
 from app.application.exception.workflow_draft_exceptions import (
     ExportValidationError,
     WorkflowDraftNotFoundError,
@@ -141,6 +143,15 @@ async def _component_not_found_handler(request: Request, exc: ComponentNotFoundE
 
 async def _forbidden_handler(request: Request, exc: ForbiddenException) -> JSONResponse:
     return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content=ErrorResponse(detail=str(exc)).model_dump())
+
+
+async def _repo_packaged_by_other_user_handler(request: Request, exc: RepoPackagedByOtherUserException) -> JSONResponse:
+    content = RepoPackagedByOtherUserErrorResponse(detail=str(exc), owner=exc.owner)
+    return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content=content.model_dump(mode="json", by_alias=True))
+
+
+async def _user_not_found_handler(request: Request, exc: UserNotFoundError) -> JSONResponse:
+    return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content=ErrorResponse(detail=str(exc)).model_dump())
 
 
 async def _favorites_require_auth_handler(request: Request, exc: FavoritesRequireAuthError) -> JSONResponse:
@@ -283,6 +294,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ComponentNameAlreadyExistsError, _component_name_already_exists_handler)
     app.add_exception_handler(ComponentNotFoundError, _component_not_found_handler)
     app.add_exception_handler(ForbiddenException, _forbidden_handler)
+    app.add_exception_handler(RepoPackagedByOtherUserException, _repo_packaged_by_other_user_handler)
+    app.add_exception_handler(UserNotFoundError, _user_not_found_handler)
     app.add_exception_handler(FavoritesRequireAuthError, _favorites_require_auth_handler)
     app.add_exception_handler(ComponentKindMismatchError, _component_kind_mismatch_handler)
     app.add_exception_handler(NestedWorkflowsNotReadyError, _nested_workflows_not_ready_handler)

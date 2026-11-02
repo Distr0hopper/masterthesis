@@ -175,6 +175,7 @@ class ComponentTransformer:
             domains=ComponentTransformer.to_domains(component),
             status=component.status,
             created_at=component.created_at,
+            created_by=ComponentTransformer.to_creator(component),
             can_add_version=ComponentPermissionValidator(current_user).can_update(component)
             and (component.is_tool or not lifecycle.edited_in_builder(component)),
         )

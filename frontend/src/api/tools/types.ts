@@ -1,4 +1,5 @@
 import type {
+  ComponentCreatorDto,
   ComponentDetailBaseDto,
   ComponentKind,
   ComponentListItemBaseDto,
@@ -49,6 +50,15 @@ export interface PackagePreviewDto extends ToolPreviewDto {
   existing: ExistingComponentDto | null;
   /** the repo's current commit is already packaged as `existing` */
   alreadyPackaged: boolean;
+}
+
+/**
+ * The 403 of POST /tools/package/preview when the repo is already packaged as another
+ * user's draft: the tool stays hidden, but its owner is named so they can be contacted.
+ */
+export interface RepoPackagedByOtherUserErrorDto {
+  detail: string;
+  owner: ComponentCreatorDto | null;
 }
 
 /** The commands only a tool understands - POST /tools/{id}/commands. */

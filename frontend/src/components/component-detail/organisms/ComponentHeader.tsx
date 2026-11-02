@@ -62,6 +62,7 @@ import { DeleteComponentDialog } from '@/components/component-mine/organisms/Del
 import { ConfirmPublishDialog } from './ConfirmPublishDialog';
 import { DomainBadges } from '@/components/common/DomainBadges';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { UserLink } from '@/components/common/UserLink';
 import { VersionSwitcher } from '@/components/common/VersionSwitcher';
 import { KIND_ICONS } from '@/lib/componentKinds';
 import { EditComponentDialog } from './EditComponentDialog';
@@ -461,7 +462,22 @@ export function ComponentHeader({ model, backTo, backLabel, onDeleted }: Compone
             </dd>
 
             <dt className="text-slate-500">Author</dt>
-            <dd className="text-slate-700">{model.authorDisplay}</dd>
+            <dd className="text-slate-700">
+              {model.creatorId && model.authorIsCreator ? (
+                <UserLink userId={model.creatorId}>{model.authorDisplay}</UserLink>
+              ) : (
+                model.authorDisplay
+              )}
+            </dd>
+
+            {model.creatorId && !model.authorIsCreator && (
+              <>
+                <dt className="text-slate-500">Uploaded by</dt>
+                <dd className="text-slate-700">
+                  <UserLink userId={model.creatorId}>{model.creatorDisplay}</UserLink>
+                </dd>
+              </>
+            )}
 
             <dt className="text-slate-500">Created</dt>
             <dd className="text-slate-700">

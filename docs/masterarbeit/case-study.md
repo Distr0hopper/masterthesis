@@ -120,8 +120,13 @@ Die Domänengrenze liegt an der Kante `write-shapefile → MaxLineLength`. Genau
 ## 4. Input-Datensatz
 
 - **Vorhanden:** `automated-packaging/input-files/input1.rds`, ein `move2`-Objekt mit 28 Tracks und 99 668 Ortungen in EPSG:4326. Damit lief die ganze Packager-Evaluation, es eignet sich also direkt als Workflow-Input.
-- **Unklar:** Woher der Datensatz stammt (Movebank-Studie, Art, Lizenz), ist im Repo nicht dokumentiert. Für die Arbeit muss das nachgetragen werden, weil das Ergebnis (km) sonst nicht einzuordnen ist.
-- **Alternativen:** öffentliche Movebank-Studien aus `movestore/Movebank_Example_Datasets`, z. B. *MPIAB Argos white stork tracking* (Berthold et al. 2022), die dort ausdrücklich zum Testen empfohlen werden. Ein Ladeschritt über `movebank-download` oder `Movebank-Loc-move2` braucht Movebank-Zugangsdaten und scheitert in der Evaluation (Paket `keyring`). Die Daten vorab als `.rds` zu exportieren ist einfacher.
+- **Quelle (geklärt 02.11.):** Die Datei ist der Testdatensatz der App selbst, [`movestore/RemoveOutliers/data/raw/input1.rds`](https://github.com/movestore/RemoveOutliers/tree/master/data/raw). Sie ist byte-identisch (gleiche Größe 2 736 624 Bytes, gleicher Git-Blob-SHA `7f4f3f64`) und liegt dort seit dem Commit „update to move2“ (01.08.2023). Die README des Repos sagt nichts zur Herkunft, die Movebank-Metadaten stecken aber im Objekt selbst (`mt_track_data`):
+  - **Studie:** Movebank-Studie `83912796`, MPI für Verhaltensbiologie (Danksagung: „MPIAB, Michael Quetting for raising geese and making this possible“).
+  - **Art und Zeitraum:** Graugans (*Anser anser*), 28 Tiere, 03.07.–22.09.2015.
+  - **Zitation:** Gatt MC, Quetting M, Cheng Y, Wikelski M. 2019. *Data from: Dynamic body acceleration increases by 20% during flight ontogeny of greylag geese (Anser anser).* Movebank Data Repository. https://doi.org/10.5441/001/1.1n4d187p. Dazu die Publikation: Gatt MC, Quetting M, Cheng Y, Wikelski M. 2020. *Dynamic body acceleration increases by 20% during flight ontogeny of greylag geese (Anser anser).* Journal of Avian Biology 51(2). https://doi.org/10.1111/jav.02235
+  - **Lizenz:** `license_type = CUSTOM`. Die genauen Bedingungen stehen auf der DOI-Seite im Movebank Data Repository und sind vor der Verwendung in der Arbeit zu prüfen.
+- **Einordnung des Ergebnisses:** Die Studie passt zu den Werten aus 3.: Von Hand aufgezogene Jungvögel während der Flugentwicklung erklären die kleine Bounding Box (etwa 4 × 22 km) und Track-Längen von höchstens 14,8 km. Die Lage am Bodensee passt zum Standort des MPI in Radolfzell. Das ist aus den Koordinaten geschlossen, nicht aus den Metadaten.
+- **Alternativen** (nicht mehr nötig, die Herkunft ist geklärt): öffentliche Movebank-Studien aus `movestore/Movebank_Example_Datasets`, z. B. *MPIAB Argos white stork tracking* (Berthold et al. 2022), die dort ausdrücklich zum Testen empfohlen werden. Ein Ladeschritt über `movebank-download` oder `Movebank-Loc-move2` braucht Movebank-Zugangsdaten und scheitert in der Evaluation (Paket `keyring`). Die Daten vorab als `.rds` zu exportieren ist einfacher.
 - **Demonstrierbarer Effekt:** Ausreißer (GPS-Sprünge) blähen die Länge einer Linie direkt auf. Ein Lauf mit und einer ohne RemoveOutliers (`maxspeed` gesetzt) zeigt deshalb, dass Schritt 1 fachlich etwas bewirkt.
 
 ---
@@ -134,5 +139,5 @@ Die Domänengrenze liegt an der Kante `write-shapefile → MaxLineLength`. Genau
 4. **`providedAppFiles`:** Ist es in Ordnung, den Packager allgemein darum zu erweitern (3.1)?
 5. **Geometrietyp prüfen:** Soll `sos:expectedGeometryType` in die statische Kompatibilitätsprüfung (Backend/Format-Service), oder nur zur Laufzeit über den `file-format-validator` geprüft werden?
 6. **RDS in der Ontologie:** Gehört ein Format für MoveApps-Daten (`RDS`/`move2`) in `eo-formats` oder in eine eigene Ontologie, damit auch die MoveApps-Kanten geprüft werden?
-7. **Datensatz:** `input1.rds` verwenden (Herkunft klären) oder eine öffentliche Movebank-Studie festlegen?
+7. ~~**Datensatz:** `input1.rds` verwenden (Herkunft klären) oder eine öffentliche Movebank-Studie festlegen?~~ **Geklärt (02.11.):** `input1.rds` ist der Testdatensatz von RemoveOutliers, Graugans-Studie von Gatt et al. (2019), siehe 4. Offen ist nur noch die `CUSTOM`-Lizenz.
 8. **„Längste Strecke“:** Ist die Gesamtlänge der Trajektorie pro Tier gemeint (`mt_track_lines`), oder die größte Distanz zwischen zwei Ortungen bzw. vom Startpunkt (Segmente/Displacement)? Davon hängt ab, ob `lins` oder `seg` gebraucht wird.

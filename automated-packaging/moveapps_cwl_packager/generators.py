@@ -1,4 +1,4 @@
-"""Generate Dockerfile, CWL CommandLineTool, and cwl-wrapper.sh."""
+"""Generate Dockerfile, CWL CommandLineTool, and inputs.yaml."""
 
 from __future__ import annotations
 
@@ -8,9 +8,12 @@ from urllib.parse import quote
 
 import yaml
 
+# Where the per-app image puts the app's RFunction.R and the files it bundles
+APP_HOME = "/home/moveapps/co-pilot-r"
+USER_APP_FILE_HOME_DIR = f"{APP_HOME}/data/auxiliary/user-files"
 # Where the SDK's getAuxiliaryFilePath() falls back to the files an app bundles: the
-# USER_APP_FILE_HOME_DIR that cwl-wrapper.sh sets, plus the SDK's default "/provided-app-files/"
-PROVIDED_APP_FILES_DIR = "/home/moveapps/co-pilot-r/data/auxiliary/user-files/provided-app-files"
+# USER_APP_FILE_HOME_DIR the CWL sets, plus the SDK's default "/provided-app-files/"
+PROVIDED_APP_FILES_DIR = f"{USER_APP_FILE_HOME_DIR}/provided-app-files"
 
 # ---------------------------------------------------------------------------
 # Type mapping
@@ -81,16 +84,16 @@ def _make_dumper() -> type[yaml.Dumper]:
 
 
 def generate_dockerfile_content(
-    wrapper_image: str,
+    default_image: str,
     raw_base_url: str,
     r_packages: list[str] | None = None,
     provided_files: list[tuple[str, str]] | None = None,
 ) -> str:
     """provided_files: (path in the repository, path below PROVIDED_APP_FILES_DIR) per file."""
-    lines = [f"FROM --platform=linux/amd64 {wrapper_image}", ""]
+    lines = [f"FROM --platform=linux/amd64 {default_image}", ""]
     if r_packages:
         pkg_vec = ", ".join(f'"{p}"' for p in r_packages)
-        # No repos argument: the wrapper image (rocker) pins a dated P3M snapshot with Linux
+        # No repos argument: the default image (rocker) pins a dated P3M snapshot with Linux
         # binaries, so packages install fast and in fixed versions. install.packages() only
         # warns when a package fails, so the build checks again and fails with the names.
         install_cmd = (
@@ -104,8 +107,8 @@ def generate_dockerfile_content(
         )
         lines += [install_cmd, ""]
     lines += [
-        f"ADD --chown=moveapps:staff {raw_base_url}/RFunction.R /home/moveapps/co-pilot-r/RFunction.R",
-        "RUN chmod o+r /home/moveapps/co-pilot-r/RFunction.R",
+        f"ADD --chown=moveapps:staff {raw_base_url}/RFunction.R {APP_HOME}/RFunction.R",
+        f"RUN chmod o+r {APP_HOME}/RFunction.R",
         "",
     ]
     if provided_files:
@@ -138,6 +141,36 @@ def _build_js_entry(settings: list[dict]) -> _LiteralStr:
     return _LiteralStr(js)
 
 
+# The runtime contract of MoveApps: the moveapps SDK package reads the app's input, output,
+# configuration and file locations from these environment variables, so the CWL sets them
+# directly instead of a start script writing them to a .env file
+_SDK_ENVIRONMENT = {
+    "SOURCE_FILE": "$(inputs.input_rds.path)",
+    "OUTPUT_FILE": "$(runtime.outdir)/output.rds",
+    "ERROR_FILE": "$(runtime.outdir)/error.log",
+    "APP_ARTIFACTS_DIR": "$(runtime.outdir)/artifacts/",
+    "USER_APP_FILE_HOME_DIR": USER_APP_FILE_HOME_DIR,
+    # a path to the file below: the SDK reads it with jsonlite::fromJSON, which takes one
+    "CONFIGURATION": "$(runtime.outdir)/app-configuration.json",
+    "PRINT_CONFIGURATION": "yes",
+    "LOG_LEVEL_SDK": "INFO",
+}
+
+
+# What is left of the template's sdk.R: its dotenv::load_dot_env() is replaced by the
+# EnvVarRequirement, remotes::install_github() is not needed (the package is in the base image,
+# and cwltool runs without network), and clearRecentOutput() not either, since a CWL run starts
+# in an empty directory - which also has no artifacts directory yet. runMoveAppsApp() is the
+# SDK's own entry point: it reads configuration and input, calls rFunction and stores the result.
+_RUN_R = _LiteralStr(
+    "library(moveapps)\n"
+    "logger.init()\n"
+    'dir.create(Sys.getenv("APP_ARTIFACTS_DIR"), showWarnings = FALSE)\n'
+    f'source("{APP_HOME}/RFunction.R")\n'
+    "runMoveAppsApp()\n"
+)
+
+
 def generate_cwl(
     app_name: str,
     settings: list[dict],
@@ -149,8 +182,8 @@ def generate_cwl(
     inputs: dict[str, Any] = {
         "input_rds": {
             "type": "File",
+            # no inputBinding: the SDK takes the path from SOURCE_FILE
             "doc": "Input RDS file (MoveStack or move2 object)",
-            "inputBinding": {"position": 1},
         }
     }
 
@@ -180,16 +213,18 @@ def generate_cwl(
                 "dockerFile": dockerfile_content,
                 "dockerImageId": app_name,
             },
+            "EnvVarRequirement": {"envDef": _SDK_ENVIRONMENT},
             "InitialWorkDirRequirement": {
                 "listing": [
                     {
                         "entryname": "app-configuration.json",
                         "entry": _build_js_entry(settings),
-                    }
+                    },
+                    {"entryname": "run.R", "entry": _RUN_R},
                 ]
             },
         },
-        "baseCommand": ["/home/moveapps/co-pilot-r/cwl-wrapper.sh"],
+        "baseCommand": ["Rscript", "run.R"],
         "inputs": inputs,
         # No error.log output: the SDK writes it only when the app fails and then re-throws,
         # so the step fails and cwltool collects no outputs - the R error is in cwltool's log

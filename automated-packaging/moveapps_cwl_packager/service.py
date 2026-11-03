@@ -11,7 +11,7 @@ from pydantic.alias_generators import to_camel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .packager import (
-    DEFAULT_WRAPPER_IMAGE,
+    DEFAULT_IMAGE,
     GitHubUnavailableError,
     InvalidRepoUrlError,
     NotAMoveAppsRepoError,
@@ -20,11 +20,11 @@ from .packager import (
 
 
 class Settings(BaseSettings):
-    # empty values count as unset, so compose can pass an unset WRAPPER_IMAGE through as ""
+    # empty values count as unset, so compose can pass an unset DEFAULT_IMAGE through as ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
     github_token: str | None = None
-    wrapper_image: str = DEFAULT_WRAPPER_IMAGE
+    default_image: str = DEFAULT_IMAGE
 
 
 @lru_cache
@@ -71,7 +71,7 @@ def health() -> dict[str, str]:
 @app.post("/api/v1/package", response_model=PackageResponse, response_model_by_alias=True)
 def package(body: PackageRequest) -> PackageResponse:
     settings = get_settings()
-    result = package_repo(body.repo_url, settings.wrapper_image, settings.github_token)
+    result = package_repo(body.repo_url, settings.default_image, settings.github_token)
     return PackageResponse(
         repo_name=result.repo_name,
         cwl=result.cwl,

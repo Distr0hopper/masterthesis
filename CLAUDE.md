@@ -6,7 +6,7 @@ Master's thesis mono-repo: a **Component Repository** for CWL-based workflow com
 | ---------------------- | -------------------------------------------------------------------------- | -------------------------------------------------- |
 | `backend-python/`      | REST API: components, tools, workflows, auth, builder drafts               | FastAPI, SQLModel, Alembic, Postgres, `uv`         |
 | `frontend/`            | Web UI: browse/upload components, workflow builder, "My Components"         | React 19, Vite, TS, TanStack Query, zod, shadcn/Tailwind, React Flow |
-| `automated-packaging/` | CLI + HTTP service that packages a MoveApps GitHub repo into a CWL tool     | Python, FastAPI, Docker (R wrapper image)          |
+| `automated-packaging/` | CLI + HTTP service that packages a MoveApps GitHub repo into a CWL tool     | Python, FastAPI, Docker (R default image)          |
 | `eo-tools/`            | Hand-written EO CWL tools for the thesis case study (self-contained `.cwl`, embedded script + `dockerFile`) | CWL, Python (pyogrio/shapely/pyproj) |
 | `docs/masterarbeit/`   | Thesis text                                                                 |                                                    |
 | `openapi.json`         | Checked-in API spec, generated from the backend (`make openapi`)            |                                                    |
@@ -43,7 +43,7 @@ The backend calls the SOS File Format Service on `:8001` (`FORMAT_SERVICE_URL`) 
 | ---------------------- | ----------------------------------- | ----------------------------------------------------------- |
 | `backend-python/`      | `make test` (`uv run pytest`); the DB tests need `make docker-infra`, recreate their own `component_repository_test` DB and are skipped without Postgres | `make openapi` — regenerate `../openapi.json`; run after changing any DTO or route |
 | `frontend/`            | `npm test` (vitest); `npm run e2e` (Playwright, needs `make docker-infra`: starts its own backend :8100 on a fresh `component_repository_e2e` DB and Vite :5180) | `npm run lint` (oxlint), `npm run build` (`tsc -b` + vite)  |
-| `automated-packaging/` | `pip install -e ".[service,dev]" && pytest` | `bash build-sdk.sh` builds the shared R wrapper image |
+| `automated-packaging/` | `pip install -e ".[service,dev]" && pytest` | `bash build-sdk.sh` builds the shared R default image |
 
 ## Backend architecture (`backend-python/app/`)
 

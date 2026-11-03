@@ -97,8 +97,8 @@ def test_health(client):
     assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_an_empty_wrapper_image_falls_back_to_the_pinned_default(monkeypatch):
-    # compose passes an unset WRAPPER_IMAGE through as ""
-    monkeypatch.setenv("WRAPPER_IMAGE", "")
+def test_an_empty_default_image_falls_back_to_the_pinned_default(monkeypatch):
+    # compose passes an unset DEFAULT_IMAGE through as ""
+    monkeypatch.setenv("DEFAULT_IMAGE", "")
 
-    assert service.Settings().wrapper_image == service.DEFAULT_WRAPPER_IMAGE
+    assert service.Settings().default_image == service.DEFAULT_IMAGE

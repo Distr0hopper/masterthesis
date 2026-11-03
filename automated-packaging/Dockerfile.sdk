@@ -1,5 +1,6 @@
 # MoveApps R SDK base image for CWL packaging.
-# Contains the full R environment from the MoveApps Template_R_Function_App.
+# Contains the full R environment from the MoveApps Template_R_Function_App, including the moveapps
+# SDK package, and no code of its own: each generated CWL starts the app through the SDK itself.
 # Build once with build-sdk.sh; all per-app images just copy RFunction.R on top.
 
 FROM rocker/geospatial:4.5.1
@@ -38,16 +39,10 @@ COPY --chown=moveapps:staff renv.lock .Rprofile ./
 COPY --chown=moveapps:staff renv/activate.R renv/settings.dcf ./renv/
 RUN R -e 'renv::restore(confirm = FALSE)'
 
-# SDK runtime files (identical across all apps)
-COPY --chown=moveapps:staff sdk.R start-process.sh ./
-
-# CWL entry point
+# cwltool runs the container as the host user, so the R library must be world-readable
 USER root
 RUN chmod -R o+rX /home/moveapps
-COPY --chown=moveapps:staff cwl-wrapper.sh /home/moveapps/co-pilot-r/cwl-wrapper.sh
-RUN chmod 755 /home/moveapps/co-pilot-r/cwl-wrapper.sh
 USER moveapps
 # last, so changing it does not invalidate the cached renv::restore() layer
 LABEL org.opencontainers.image.source="https://github.com/Distr0hopper/masterthesis"
 ENTRYPOINT []
-CMD ["/bin/bash", "/home/moveapps/co-pilot-r/cwl-wrapper.sh"]

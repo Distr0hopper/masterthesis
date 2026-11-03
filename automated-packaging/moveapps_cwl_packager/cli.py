@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .packager import (
-    DEFAULT_WRAPPER_IMAGE,
+    DEFAULT_IMAGE,
     InvalidRepoUrlError,
     PackagingError,
     package_repo,
@@ -40,10 +40,10 @@ def main(argv: list[str] | None = None) -> int:
         help="Directory for generated artifacts (default: ./generated/<repo-name>/)",
     )
     parser.add_argument(
-        "--wrapper-image",
+        "--default-image",
         metavar="IMAGE",
-        default=DEFAULT_WRAPPER_IMAGE,
-        help=f"Pre-built SDK base image to extend (default: {DEFAULT_WRAPPER_IMAGE}). "
+        default=DEFAULT_IMAGE,
+        help=f"Pre-built SDK base image to extend (default: {DEFAULT_IMAGE}). "
              "Build it once with build-sdk.sh.",
     )
     parser.add_argument(
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Fetching repository: {owner}/{repo_name}")
 
     try:
-        result = package_repo(args.repo_url, args.wrapper_image, args.github_token)
+        result = package_repo(args.repo_url, args.default_image, args.github_token)
     except PackagingError as exc:
         print(f"ERROR: Could not package repository — {exc}", file=sys.stderr)
         return 1
@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\n[DRY RUN — no files written]\n")
         _print_section(f"{repo_name}.cwl  →  {out_dir}/{repo_name}.cwl", cwl_text)
         _print_section(f"inputs.yaml  →  {out_dir}/inputs.yaml", inputs_yaml)
-        _print_summary(repo_name, app_name, appspec_settings, args.wrapper_image, out_dir, dry=True)
+        _print_summary(repo_name, app_name, appspec_settings, args.default_image, out_dir, dry=True)
         return 0
 
     # ── Write files ──────────────────────────────────────────────────────────
@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         }),
     )
 
-    _print_summary(repo_name, app_name, appspec_settings, args.wrapper_image, out_dir, dry=False)
+    _print_summary(repo_name, app_name, appspec_settings, args.default_image, out_dir, dry=False)
     return 0
 
 
@@ -121,7 +121,7 @@ def _print_summary(
     repo_name: str,
     app_name: str,
     settings: list[dict],
-    wrapper_image: str,
+    default_image: str,
     out_dir: Path,
     *,
     dry: bool,
@@ -131,7 +131,7 @@ def _print_summary(
     print(f"  Summary — {repo_name}")
     print(f"{'─'*60}")
     print(f"  Output directory : {out_dir}/")
-    print(f"  Wrapper image    : {wrapper_image}")
+    print(f"  Default image    : {default_image}")
 
     print(f"\n  {action}:")
     for f in [f"{repo_name}.cwl", "inputs.yaml"]:

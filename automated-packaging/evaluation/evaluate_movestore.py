@@ -52,7 +52,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from moveapps_cwl_packager.packager import (
-    DEFAULT_WRAPPER_IMAGE,
+    DEFAULT_IMAGE,
     GitHubUnavailableError,
     PackagingError,
     package_repo,
@@ -213,7 +213,7 @@ def package_with_retry(args: argparse.Namespace, url: str, attempts: int = 4):
     after the last attempt the error propagates and the app is left for --resume."""
     for attempt in range(1, attempts + 1):
         try:
-            return package_repo(url, args.wrapper_image, args.github_token)
+            return package_repo(url, args.default_image, args.github_token)
         except GitHubUnavailableError:
             if attempt == attempts:
                 raise
@@ -322,7 +322,7 @@ def load_results(path: Path) -> dict[str, dict]:
     return {row["repo"]: row for row in rows}
 
 
-def write_reports(out: Path, results: list[dict], input_file: Path, wrapper_image: str) -> str:
+def write_reports(out: Path, results: list[dict], input_file: Path, default_image: str) -> str:
     results = sorted(results, key=lambda r: r["repo"].lower())
     with (out / "results.csv").open("w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(Result.__dataclass_fields__))
@@ -346,7 +346,7 @@ def write_reports(out: Path, results: list[dict], input_file: Path, wrapper_imag
         f"# Evaluation of the MoveApps CWL packager on github.com/{ORG}",
         "",
         f"- date: {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC",
-        f"- wrapper image: `{wrapper_image}`",
+        f"- default image: `{default_image}`",
         f"- test input: `{input_file.name}`",
         "",
         "## Repositories",
@@ -416,7 +416,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--jobs", type=int, default=1, help="apps evaluated in parallel")
     parser.add_argument("--build-timeout", type=int, default=3600, help="seconds per image build")
     parser.add_argument("--run-timeout", type=int, default=1800, help="seconds per cwltool run")
-    parser.add_argument("--wrapper-image", default=DEFAULT_WRAPPER_IMAGE)
+    parser.add_argument("--default-image", default=DEFAULT_IMAGE)
     parser.add_argument("--cwltool", default=shutil.which("cwltool") or "cwltool")
     parser.add_argument("--keep-images", action="store_true",
                         help="keep the per-app images (default: removed after the run)")
@@ -479,7 +479,7 @@ def main(argv: list[str] | None = None) -> int:
         list(pool.map(evaluate, todo))
 
     summary = write_reports(
-        args.out, list(load_results(results_path).values()), args.input, args.wrapper_image
+        args.out, list(load_results(results_path).values()), args.input, args.default_image
     )
     print("\n" + summary)
     return 0

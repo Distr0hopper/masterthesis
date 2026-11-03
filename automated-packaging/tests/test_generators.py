@@ -17,19 +17,46 @@ SETTINGS = [
     {"id": "future", "type": "SOMETHING_NEW", "defaultValue": "x"},
 ]
 
-DOCKERFILE = generate_dockerfile_content("moveapps-r-wrapper:latest", "https://raw.example/owner/repo/main")
+DOCKERFILE = generate_dockerfile_content("moveapps-r-base:latest", "https://raw.example/owner/repo/main")
 
 
 def cwl(settings: list[dict] = SETTINGS) -> dict:
     return yaml.safe_load(generate_cwl("remove-outliers", settings, DOCKERFILE))
 
 
-def test_the_tool_is_a_cwl_v1_2_command_line_tool_running_the_wrapper() -> None:
+def app_configuration(doc: dict) -> dict:
+    [entry] = [e for e in doc["requirements"]["InitialWorkDirRequirement"]["listing"] if e["entryname"] == "app-configuration.json"]
+    return entry
+
+
+def test_the_tool_is_a_cwl_v1_2_command_line_tool_running_the_app_through_the_sdk() -> None:
     doc = cwl()
     assert (doc["cwlVersion"], doc["class"]) == ("v1.2", "CommandLineTool")
-    assert doc["baseCommand"] == ["/home/moveapps/co-pilot-r/cwl-wrapper.sh"]
+    assert doc["baseCommand"] == ["Rscript", "run.R"]
     assert doc["requirements"]["DockerRequirement"] == {"dockerFile": DOCKERFILE, "dockerImageId": "remove-outliers"}
     assert set(doc["outputs"]) == {"output_rds", "artifacts"}
+
+
+def test_the_entry_script_sources_the_app_and_starts_it_with_the_sdk() -> None:
+    listing = cwl()["requirements"]["InitialWorkDirRequirement"]["listing"]
+    [run] = [e["entry"] for e in listing if e["entryname"] == "run.R"]
+    assert run.startswith("library(moveapps)\n")
+    assert 'source("/home/moveapps/co-pilot-r/RFunction.R")' in run
+    assert run.rstrip().endswith("runMoveAppsApp()")
+    # nothing of the template's start script that needs a .env file or the network
+    assert "dotenv" not in run and "install_github" not in run
+
+
+def test_the_sdk_finds_input_output_and_configuration_in_the_cwl_environment() -> None:
+    doc = cwl()
+    env = doc["requirements"]["EnvVarRequirement"]["envDef"]
+    assert env["SOURCE_FILE"] == "$(inputs.input_rds.path)"
+    assert env["OUTPUT_FILE"] == "$(runtime.outdir)/" + doc["outputs"]["output_rds"]["outputBinding"]["glob"]
+    assert env["APP_ARTIFACTS_DIR"] == "$(runtime.outdir)/artifacts/"
+    assert env["CONFIGURATION"] == "$(runtime.outdir)/" + app_configuration(doc)["entryname"]
+    assert env["USER_APP_FILE_HOME_DIR"] == "/home/moveapps/co-pilot-r/data/auxiliary/user-files"
+    # the path reaches the SDK through SOURCE_FILE, not as a command-line argument
+    assert "inputBinding" not in doc["inputs"]["input_rds"]
 
 
 def test_the_rds_input_comes_first_then_every_setting_in_appspec_order() -> None:
@@ -66,8 +93,7 @@ def test_defaults_are_typed_and_an_empty_one_is_left_out() -> None:
 
 
 def test_the_app_configuration_hands_every_setting_to_the_r_function() -> None:
-    [listing] = cwl()["requirements"]["InitialWorkDirRequirement"]["listing"]
-    assert listing["entryname"] == "app-configuration.json"
+    listing = app_configuration(cwl())
     for setting in SETTINGS:
         assert f'"{setting["id"]}": inputs["{setting["id"]}"]' in listing["entry"]
 
@@ -75,14 +101,11 @@ def test_the_app_configuration_hands_every_setting_to_the_r_function() -> None:
 def test_an_app_without_settings_still_makes_a_valid_tool() -> None:
     doc = cwl([])
     assert list(doc["inputs"]) == ["input_rds"]
-    [listing] = doc["requirements"]["InitialWorkDirRequirement"]["listing"]
-    assert "JSON.stringify" in listing["entry"]
+    assert "JSON.stringify" in app_configuration(doc)["entry"]
 
 
 def test_setting_ids_that_are_no_js_identifiers_make_a_valid_expression() -> None:
-    [listing] = cwl([{"id": "loc.err", "type": "DOUBLE"}, {"id": "auxiliary-file-a", "type": "USER_FILE"}])[
-        "requirements"
-    ]["InitialWorkDirRequirement"]["listing"]
+    listing = app_configuration(cwl([{"id": "loc.err", "type": "DOUBLE"}, {"id": "auxiliary-file-a", "type": "USER_FILE"}]))
     assert '"loc.err": inputs["loc.err"]' in listing["entry"]
     assert '"auxiliary-file-a": inputs["auxiliary-file-a"]' in listing["entry"]
 
@@ -106,32 +129,32 @@ def test_umlauts_in_a_description_stay_readable() -> None:
 
 
 def test_the_dockerfile_installs_only_the_r_packages_the_app_needs() -> None:
-    plain = generate_dockerfile_content("wrapper:1", "https://raw.example/o/r/main")
-    assert plain.startswith("FROM --platform=linux/amd64 wrapper:1")
+    plain = generate_dockerfile_content("base:1", "https://raw.example/o/r/main")
+    assert plain.startswith("FROM --platform=linux/amd64 base:1")
     assert "install.packages" not in plain
     assert "https://raw.example/o/r/main/RFunction.R" in plain
     # optional in a MoveApps repo, and CWL writes the configuration from the inputs anyway
     assert "app-configuration.json" not in plain
 
-    with_packages = generate_dockerfile_content("wrapper:1", "https://raw.example/o/r/main", ["sf", "move2"])
+    with_packages = generate_dockerfile_content("base:1", "https://raw.example/o/r/main", ["sf", "move2"])
     assert 'c("sf", "move2")' in with_packages
 
 
-def test_r_packages_come_from_the_wrapper_images_pinned_repository_and_a_failed_one_fails_the_build() -> None:
-    dockerfile = generate_dockerfile_content("wrapper:1", "https://raw.example/o/r/main", ["ctmm"])
+def test_r_packages_come_from_the_default_images_pinned_repository_and_a_failed_one_fails_the_build() -> None:
+    dockerfile = generate_dockerfile_content("base:1", "https://raw.example/o/r/main", ["ctmm"])
     assert "repos" not in dockerfile
     assert "quit(status = 1)" in dockerfile
 
 
 def test_provided_app_files_land_where_the_sdk_falls_back_to_them() -> None:
     dockerfile = generate_dockerfile_content(
-        "wrapper:1", "https://raw.example/o/r/abc", provided_files=[("data/vocab/Movebank Names.csv", "vocab/Movebank Names.csv")]
+        "base:1", "https://raw.example/o/r/abc", provided_files=[("data/vocab/Movebank Names.csv", "vocab/Movebank Names.csv")]
     )
     target = "/home/moveapps/co-pilot-r/data/auxiliary/user-files/provided-app-files"
     assert f'ADD --chown=moveapps:staff ["https://raw.example/o/r/abc/data/vocab/Movebank%20Names.csv", "{target}/vocab/Movebank Names.csv"]' in dockerfile
     assert f"RUN chmod -R o+rX {target}" in dockerfile
 
-    assert "provided-app-files" not in generate_dockerfile_content("wrapper:1", "https://raw.example/o/r/abc")
+    assert "provided-app-files" not in generate_dockerfile_content("base:1", "https://raw.example/o/r/abc")
 
 
 def test_the_job_file_takes_the_appspec_defaults_typed() -> None:

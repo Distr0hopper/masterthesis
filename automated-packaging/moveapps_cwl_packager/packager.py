@@ -15,9 +15,10 @@ from .generators import (
 from .github import GitHubClient
 
 # Public on ghcr.io under a version tag, so a generated CWL builds anywhere and always on the same base.
-# A published tag is never re-pushed: a change to Dockerfile.sdk, cwl-wrapper.sh or the template
-# renv.lock gets a new tag (build-sdk.sh --push), and then this is bumped.
-DEFAULT_WRAPPER_IMAGE = "ghcr.io/distr0hopper/moveapps-r-wrapper:r4.5.1-1"
+# A published tag is never re-pushed: a change to Dockerfile.base or the template
+# renv.lock gets a new tag (build-base-image.sh --push), and then this is bumped.
+# Up to r4.5.1-1 published as moveapps-r-wrapper, which still contained cwl-wrapper.sh.
+DEFAULT_IMAGE = "ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-2"
 
 
 class PackagingError(Exception):
@@ -66,7 +67,7 @@ def repo_name_to_image(repo_name: str) -> str:
 
 def package_repo(
     repo_url: str,
-    wrapper_image: str = DEFAULT_WRAPPER_IMAGE,
+    default_image: str = DEFAULT_IMAGE,
     github_token: str | None = None,
 ) -> PackageResult:
     owner, repo_name = parse_github_url(repo_url)
@@ -92,7 +93,7 @@ def package_repo(
     raw_base_url = f"https://raw.githubusercontent.com/{owner}/{repo_name}/{contents.commit_sha}"
 
     dockerfile_content = generate_dockerfile_content(
-        wrapper_image,
+        default_image,
         raw_base_url,
         r_packages or None,
         [(f.repo_path, f"{f.setting_id}/{f.name}") for f in contents.provided_files],

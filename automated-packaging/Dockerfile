@@ -1,4 +1,4 @@
-# Packaging service image - NOT the R wrapper image (that's Dockerfile.sdk / build-sdk.sh)
+# Packaging service image - NOT the R default image (that's Dockerfile.base / build-base-image.sh)
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

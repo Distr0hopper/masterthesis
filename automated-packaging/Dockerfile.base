@@ -1,7 +1,7 @@
 # MoveApps R SDK base image for CWL packaging.
 # Contains the full R environment from the MoveApps Template_R_Function_App, including the moveapps
 # SDK package, and no code of its own: each generated CWL starts the app through the SDK itself.
-# Build once with build-sdk.sh; all per-app images just copy RFunction.R on top.
+# Build once with build-base-image.sh; all per-app images just copy RFunction.R on top.
 
 FROM rocker/geospatial:4.5.1
 
@@ -34,7 +34,7 @@ ENV RENV_CONFIG_SANDBOX_ENABLED=FALSE
 
 RUN R -e "if (!requireNamespace('renv', quietly = TRUE)) install.packages('renv')"
 
-# Restore the template R environment (fetched from Template_R_Function_App by build-sdk.sh)
+# Restore the template R environment (fetched from Template_R_Function_App by build-base-image.sh)
 COPY --chown=moveapps:staff renv.lock .Rprofile ./
 COPY --chown=moveapps:staff renv/activate.R renv/settings.dcf ./renv/
 RUN R -e 'renv::restore(confirm = FALSE)'

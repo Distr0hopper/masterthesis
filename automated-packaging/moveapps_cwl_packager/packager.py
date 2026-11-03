@@ -15,8 +15,8 @@ from .generators import (
 from .github import GitHubClient
 
 # Public on ghcr.io under a version tag, so a generated CWL builds anywhere and always on the same base.
-# A published tag is never re-pushed: a change to Dockerfile.sdk or the template
-# renv.lock gets a new tag (build-sdk.sh --push), and then this is bumped.
+# A published tag is never re-pushed: a change to Dockerfile.base or the template
+# renv.lock gets a new tag (build-base-image.sh --push), and then this is bumped.
 # Up to r4.5.1-1 published as moveapps-r-wrapper, which still contained cwl-wrapper.sh.
 DEFAULT_IMAGE = "ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-2"
 

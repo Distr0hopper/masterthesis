@@ -17,7 +17,7 @@ One input file for testing can be found in `/input-files/` — copy this to app 
 This framework automates producing all three. The core idea is a two-layer Docker setup:
 
 ```
-ghcr.io/distr0hopper/moveapps-r-base:<tag>         ← shared base, built with build-sdk.sh, public on ghcr.io
+ghcr.io/distr0hopper/moveapps-r-base:<tag>         ← shared base, built with build-base-image.sh, public on ghcr.io
        │
        └── <app-name>:latest                        ← per-app image, built from the CWL's dockerFile
 ```
@@ -36,8 +36,8 @@ Generated CWL files are portable and reproducible: the base image is public and 
 
 | File                     | Purpose                                             |
 | ------------------------ | --------------------------------------------------- |
-| `build-sdk.sh`           | Builds (and with `--push` publishes) the shared default image |
-| `Dockerfile.sdk`         | Defines that image                                  |
+| `build-base-image.sh`           | Builds (and with `--push` publishes) the shared default image |
+| `Dockerfile.base`         | Defines that image                                  |
 | `moveapps_cwl_packager/` | Python CLI + HTTP service that generate per-app artifacts |
 | `Dockerfile`             | Image for the packaging service (not the R default image) |
 
@@ -55,7 +55,7 @@ Generated CWL files are portable and reproducible: the base image is public and 
 
 ## The shared default image in detail
 
-`Dockerfile.sdk` builds the image in these layers (top to bottom = slow to fast):
+`Dockerfile.base` builds the image in these layers (top to bottom = slow to fast):
 
 1. **`rocker/geospatial:4.5.1`** — Ubuntu + R + geospatial system libraries
 2. **Create `moveapps` user** — non-root user that runs the app
@@ -111,22 +111,22 @@ pip install -e .
 
 Packaging needs no local build: the default base image is published on ghcr.io (`DEFAULT_IMAGE` in `packager.py`). It was called `moveapps-r-wrapper` up to `r4.5.1-1`, which still contained the removed `cwl-wrapper.sh`; CWL files packaged with it keep referencing it.
 
-Rebuild only if the template `renv.lock` or `Dockerfile.sdk` changes. `build-sdk.sh` fetches the template R environment from `movestore/Template_R_Function_App` at a pinned commit (`TEMPLATE_REF`, the one `moveapps-r-wrapper:r4.5.1-1` was built from) and builds the image; moving `TEMPLATE_REF` changes the R packages of every app and needs a new tag; this takes a long time due to `renv::restore()` (much longer on Apple Silicon, where amd64 is emulated). To publish a new version, push it under a new tag and bump `DEFAULT_IMAGE`. Never re-push an existing tag: CWL files that were already published reference it, and their content must not change.
+Rebuild only if the template `renv.lock` or `Dockerfile.base` changes. `build-base-image.sh` fetches the template R environment from `movestore/Template_R_Function_App` at a pinned commit (`TEMPLATE_REF`, the one `moveapps-r-wrapper:r4.5.1-1` was built from) and builds the image; moving `TEMPLATE_REF` changes the R packages of every app and needs a new tag; this takes a long time due to `renv::restore()` (much longer on Apple Silicon, where amd64 is emulated). To publish a new version, push it under a new tag and bump `DEFAULT_IMAGE`. Never re-push an existing tag: CWL files that were already published reference it, and their content must not change.
 
 ```bash
-bash build-sdk.sh --tag ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-2 --push
+bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-2 --push
 ```
 
-For a local experiment, `bash build-sdk.sh` builds `moveapps-r-base:latest`; pass it with `--default-image`.
+For a local experiment, `bash build-base-image.sh` builds `moveapps-r-base:latest`; pass it with `--default-image`.
 
-Before building, `build-sdk.sh` checks the template (`bash build-sdk.sh --check` runs only these checks):
+Before building, `build-base-image.sh` checks the template (`bash build-base-image.sh --check` runs only these checks):
 
 - it notes when the template's `master` is newer than `TEMPLATE_REF`, with a link to the changes; the build still uses `TEMPLATE_REF`
-- it fails when the R version in the template's `renv.lock` is not the one of `rocker/geospatial` in `Dockerfile.sdk`
+- it fails when the R version in the template's `renv.lock` is not the one of `rocker/geospatial` in `Dockerfile.base`
 
 Updating the R environment is a deliberate step, since it can change the behaviour of every packaged app:
 
-1. set `TEMPLATE_REF` to the new template commit and the `rocker/geospatial` version in `Dockerfile.sdk` to the R version of its `renv.lock`
+1. set `TEMPLATE_REF` to the new template commit and the `rocker/geospatial` version in `Dockerfile.base` to the R version of its `renv.lock`
 2. build and push a new tag, e.g. `moveapps-r-base:r4.6.1-1`
 3. run the evaluation (`evaluation/evaluate_movestore.py --default-image <new tag>`) and compare it with the previous run
 4. bump `DEFAULT_IMAGE`; tools packaged before keep their tag

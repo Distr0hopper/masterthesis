@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         metavar="IMAGE",
         default=DEFAULT_IMAGE,
         help=f"Pre-built SDK base image to extend (default: {DEFAULT_IMAGE}). "
-             "Build it once with build-sdk.sh.",
+             "Build it once with build-base-image.sh.",
     )
     parser.add_argument(
         "--dry-run",

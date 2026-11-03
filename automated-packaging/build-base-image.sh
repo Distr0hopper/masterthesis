@@ -1,17 +1,17 @@
 #!/bin/bash
 # Fetch the MoveApps template R environment and build the shared default image.
-# Run this once; re-run only when the template renv.lock or Dockerfile.sdk changes.
+# Run this once; re-run only when the template renv.lock or Dockerfile.base changes.
 #
 # Usage:
-#   bash build-sdk.sh [--tag TAG] [--push]
-#   bash build-sdk.sh --check    # only the template checks below, no build
+#   bash build-base-image.sh [--tag TAG] [--push]
+#   bash build-base-image.sh --check    # only the template checks below, no build
 #
 # Defaults:
 #   --tag  moveapps-r-base:latest
 #
 # Publishing a new version - always a new tag, never re-push one (--push refuses an existing tag;
 # then bump DEFAULT_IMAGE in packager.py):
-#   bash build-sdk.sh --tag ghcr.io/distr0hopper/moveapps-r-base:<next-tag> --push
+#   bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:<next-tag> --push
 set -e
 
 IMAGE_TAG="moveapps-r-base:latest"
@@ -19,7 +19,7 @@ PUSH=false
 CHECK_ONLY=false
 TEMPLATE_REPO="movestore/Template_R_Function_App"
 # Pinned, so a rebuild restores the same R environment: master moves on (since 2026-09 it expects
-# R 4.6.1, while Dockerfile.sdk is on R 4.5.1). This is the commit moveapps-r-wrapper:r4.5.1-1 was built from
+# R 4.6.1, while Dockerfile.base is on R 4.5.1). This is the commit moveapps-r-wrapper:r4.5.1-1 was built from
 # (moveapps 1.0.1); moving to a newer one is a change of the R environment and gets its own tag.
 TEMPLATE_REF="9e0fe7439310b23500f1528db291a82c20135ffe"
 
@@ -34,7 +34,7 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGER_PY="$SCRIPT_DIR/moveapps_cwl_packager/packager.py"
-DOCKERFILE_SDK="$SCRIPT_DIR/Dockerfile.sdk"
+DOCKERFILE_BASE="$SCRIPT_DIR/Dockerfile.base"
 
 # Only a notice: moving TEMPLATE_REF is a deliberate update (new tag, evaluation run again), so a
 # newer master never changes the build by itself
@@ -70,15 +70,15 @@ fetch_file "renv/activate.R"
 fetch_file "renv/settings.dcf"
 
 # renv.lock is made for one R version; restored on another, packages may not build or behave
-# differently, so the R of the base image in Dockerfile.sdk must be the one the lock names
+# differently, so the R of the base image in Dockerfile.base must be the one the lock names
 lock_r="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["R"]["Version"])' "$BUILD_CTX/renv.lock")"
-image_r="$(sed -n 's|^FROM rocker/geospatial:\(.*\)$|\1|p' "$DOCKERFILE_SDK")"
+image_r="$(sed -n 's|^FROM rocker/geospatial:\(.*\)$|\1|p' "$DOCKERFILE_BASE")"
 if [[ "$lock_r" != "$image_r" ]]; then
-    echo "ERROR: the template's renv.lock at ${TEMPLATE_REF:0:7} is for R ${lock_r}, but Dockerfile.sdk builds on"
+    echo "ERROR: the template's renv.lock at ${TEMPLATE_REF:0:7} is for R ${lock_r}, but Dockerfile.base builds on"
     echo "       rocker/geospatial:${image_r:-?}. Move both together."
     exit 1
 fi
-echo "    renv.lock and Dockerfile.sdk agree on R ${lock_r}."
+echo "    renv.lock and Dockerfile.base agree on R ${lock_r}."
 
 if $CHECK_ONLY; then
     exit 0
@@ -102,7 +102,7 @@ fi
 # The template repo has no .Rprofile; create an empty one so the Dockerfile COPY succeeds
 touch "$BUILD_CTX/.Rprofile"
 
-cp "$SCRIPT_DIR/Dockerfile.sdk" "$BUILD_CTX/Dockerfile"
+cp "$SCRIPT_DIR/Dockerfile.base" "$BUILD_CTX/Dockerfile"
 
 echo ""
 echo "==> Building default image (${IMAGE_TAG})..."

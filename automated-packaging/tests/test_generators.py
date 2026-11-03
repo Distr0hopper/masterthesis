@@ -29,7 +29,7 @@ def test_the_tool_is_a_cwl_v1_2_command_line_tool_running_the_wrapper() -> None:
     assert (doc["cwlVersion"], doc["class"]) == ("v1.2", "CommandLineTool")
     assert doc["baseCommand"] == ["/home/moveapps/co-pilot-r/cwl-wrapper.sh"]
     assert doc["requirements"]["DockerRequirement"] == {"dockerFile": DOCKERFILE, "dockerImageId": "remove-outliers"}
-    assert set(doc["outputs"]) == {"output_rds", "error_log", "artifacts"}
+    assert set(doc["outputs"]) == {"output_rds", "artifacts"}
 
 
 def test_the_rds_input_comes_first_then_every_setting_in_appspec_order() -> None:

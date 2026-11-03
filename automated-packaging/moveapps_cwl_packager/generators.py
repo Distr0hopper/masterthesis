@@ -191,14 +191,12 @@ def generate_cwl(
         },
         "baseCommand": ["/home/moveapps/co-pilot-r/cwl-wrapper.sh"],
         "inputs": inputs,
+        # No error.log output: the SDK writes it only when the app fails and then re-throws,
+        # so the step fails and cwltool collects no outputs - the R error is in cwltool's log
         "outputs": {
             "output_rds": {
                 "type": "File",
                 "outputBinding": {"glob": "output.rds"},
-            },
-            "error_log": {
-                "type": "File?",
-                "outputBinding": {"glob": "error.log"},
             },
             "artifacts": {
                 "type": {"type": "array", "items": "File"},

@@ -69,7 +69,7 @@ Die Domänengrenze liegt an der Kante `write-shapefile → MaxLineLength`. Genau
 
 ### 3.2 Das GeoPackage ist kein eigener Output-Port
 
-- Der Packager kennt nur `output_rds`, `error_log` und `artifacts: File[]` (`glob: artifacts/*`, ohne Format). `appspec.json` sagt nichts darüber, welche Artefakte eine App erzeugt.
+- Der Packager kennt nur `output_rds` und `artifacts: File[]` (`glob: artifacts/*`, ohne Format). Bis zum 02.11. gab es zusätzlich `error_log`. `appspec.json` sagt nichts darüber, welche Artefakte eine App erzeugt.
 - Für die Verkettung braucht Schritt 2 einen Port wie:
   ```yaml
   lines_gpkg:

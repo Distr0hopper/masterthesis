@@ -203,9 +203,10 @@ cwltool RemoveOutliers.cwl inputs.yaml
 
 | File          | Description                                        |
 | ------------- | -------------------------------------------------- |
-| `output.rds`  | Processed move2/MoveStack object                   |
-| `error.log`   | R error output (only present if an error occurred) |
+| `output.rds`  | Processed move2/MoveStack object; empty (0 bytes) when the app returns `NULL` |
 | `artifacts/*` | Any plot or data files written by the app          |
+
+If the app fails, the SDK writes the R error to `error.log` and fails the step, so cwltool collects no outputs; the error is in cwltool's log. That is why the CWL has no `error_log` output.
 
 ---
 

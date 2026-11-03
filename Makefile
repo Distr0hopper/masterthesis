@@ -10,7 +10,7 @@ docker-down:
 
 # only what local development needs - then `make run` in backend-python/ and `npm run dev` in frontend/
 docker-infra:
-	docker compose up -d postgres mailhog packaging-service format-service
+	docker compose up -d --build postgres mailhog packaging-service format-service
 
 # follow the logs of every container, or one: `make docker-logs s=backend`
 docker-logs:

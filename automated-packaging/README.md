@@ -26,7 +26,7 @@ The shared default image contains everything that is identical across all apps: 
 
 Settings and their defaults come from `appspec.json` only. `app-configuration.json` is optional in a MoveApps repo and is not read: at runtime the CWL writes the app's configuration from the job's inputs. A setting without a `defaultValue` gets no CWL `default`, and `inputs.yaml` leaves it `null` with a comment saying so, instead of a made-up value.
 
-Generated CWL files are portable and reproducible: the base image is public and referenced by a version tag that is never re-pushed (`DEFAULT_IMAGE` in `packager.py`), and the app files are fetched from the packaged commit SHA, not the branch. A machine with Docker and cwltool needs nothing else. The per-app R packages from `appspec.json` come from the repository the default image pins (rocker's dated P3M snapshot, Linux binaries); if one cannot be installed, the image build fails and names it.
+Generated CWL files are portable and reproducible: the base image is public and referenced as `<tag>@<digest>` (`DEFAULT_IMAGE` in `packager.py`): Docker builds on the digest and ignores the tag, which stays only as a readable label, so even a re-pushed or deleted tag cannot change the base of a published CWL, and the app files are fetched from the packaged commit SHA, not the branch. A machine with Docker and cwltool needs nothing else. The per-app R packages from `appspec.json` come from the repository the default image pins (rocker's dated P3M snapshot, Linux binaries); if one cannot be installed, the image build fails and names it.
 
 ---
 
@@ -111,7 +111,7 @@ pip install -e .
 
 Packaging needs no local build: the default base image is published on ghcr.io (`DEFAULT_IMAGE` in `packager.py`). It was called `moveapps-r-wrapper` up to `r4.5.1-1`, which still contained the removed `cwl-wrapper.sh`; CWL files packaged with it keep referencing it.
 
-Rebuild only if the template `renv.lock` or `Dockerfile.base` changes. `build-base-image.sh` fetches the template R environment from `movestore/Template_R_Function_App` at a pinned commit (`TEMPLATE_REF`, the one `moveapps-r-wrapper:r4.5.1-1` was built from) and builds the image; moving `TEMPLATE_REF` changes the R packages of every app and needs a new tag; this takes a long time due to `renv::restore()` (much longer on Apple Silicon, where amd64 is emulated). To publish a new version, push it under a new tag and bump `DEFAULT_IMAGE`. Never re-push an existing tag: CWL files that were already published reference it, and their content must not change.
+Rebuild only if the template `renv.lock` or `Dockerfile.base` changes. `build-base-image.sh` fetches the template R environment from `movestore/Template_R_Function_App` at a pinned commit (`TEMPLATE_REF`, the one `moveapps-r-wrapper:r4.5.1-1` was built from) and builds the image; moving `TEMPLATE_REF` changes the R packages of every app and needs a new tag; this takes a long time due to `renv::restore()` (much longer on Apple Silicon, where amd64 is emulated). To publish a new version, push it under a new tag and bump `DEFAULT_IMAGE` to the `<tag>@<digest>` the script prints. Never re-push an existing tag: CWL files that were already published reference it, and their content must not change.
 
 ```bash
 bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-2 --push
@@ -129,7 +129,7 @@ Updating the R environment is a deliberate step, since it can change the behavio
 1. set `TEMPLATE_REF` to the new template commit and the `rocker/geospatial` version in `Dockerfile.base` to the R version of its `renv.lock`
 2. build and push a new tag, e.g. `moveapps-r-base:r4.6.1-1`
 3. run the evaluation (`evaluation/evaluate_movestore.py --default-image <new tag>`) and compare it with the previous run
-4. bump `DEFAULT_IMAGE`; tools packaged before keep their tag
+4. bump `DEFAULT_IMAGE` to the printed `<tag>@<digest>`; tools packaged before keep their image
 
 ---
 
@@ -144,7 +144,7 @@ moveapps-cwl-package <github-repo-url> [options]
 | Flag                         | Default                     | Description                                                        |
 | ---------------------------- | --------------------------- | ------------------------------------------------------------------ |
 | `--output-dir PATH`          | `./<repo-name>/`            | Where to write generated files                                     |
-| `--default-image IMAGE`      | versioned ghcr.io image     | Base image to extend                                               |
+| `--default-image IMAGE`      | ghcr.io image pinned by digest | Base image to extend                                               |
 | `--dry-run`                  | —                           | Print generated files without writing anything                     |
 | `--github-token TOKEN`       | `$GITHUB_TOKEN`             | GitHub PAT (also read from env)                                    |
 

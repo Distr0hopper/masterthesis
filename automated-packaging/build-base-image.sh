@@ -10,7 +10,7 @@
 #   --tag  moveapps-r-base:latest
 #
 # Publishing a new version - always a new tag, never re-push one (--push refuses an existing tag;
-# then bump DEFAULT_IMAGE in packager.py):
+# then bump DEFAULT_IMAGE in packager.py to the printed <tag>@<digest>):
 #   bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:<next-tag> --push
 set -e
 
@@ -122,14 +122,16 @@ echo "Done."
 echo "  Default image : $IMAGE_TAG"
 echo ""
 if $PUSH; then
+    # the digest of the pushed index; FROM <tag>@<digest> builds on exactly this, the tag is only a label
+    digest="$(docker buildx imagetools inspect "$IMAGE_TAG" | sed -n 's/^Digest: *//p')"
     current="$(sed -n 's/^DEFAULT_IMAGE = "\(.*\)"$/\1/p' "$PACKAGER_PY")"
     echo "Next: make it the default for newly packaged tools. In"
     echo "  moveapps_cwl_packager/packager.py"
     echo "set"
-    echo "  DEFAULT_IMAGE = \"$IMAGE_TAG\""
+    echo "  DEFAULT_IMAGE = \"$IMAGE_TAG@$digest\""
     echo "(currently: ${current:-not found}), rebuild the packaging service"
     echo "(docker compose up -d --build packaging-service) and commit."
-    echo "Already published tools keep the tag they were packaged with."
+    echo "Already published tools keep the image they were packaged with."
 else
     echo "Now package apps with:"
     echo "  moveapps-cwl-package <url> --default-image $IMAGE_TAG"

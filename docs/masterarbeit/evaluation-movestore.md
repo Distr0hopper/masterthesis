@@ -206,6 +206,47 @@ Eine Kompatibilitätsschicht, die `getAppFilePath()` im Wrapper-Image wieder ber
 
 `group_proximity` (Syntaxfehler in `RFunction.R`), `link-r-python` (definiert kein `rFunction`), `Add_Corine_Landcover2018`, `Mortality_by_Activity_Sensor`, `dynBrownianBridge`, `telemetryTOmove2`. Die Fehler entstehen in der Logik der App, mit den Testdaten bzw. den Defaults.
 
+### 5.7 Zuordnung zu den Anforderungen P1–P4
+
+Die Anforderungen des Musters (Abschnitt Packaging Pattern der Arbeit):
+
+- **P1:** maschinenlesbare Parameter mit Name, Typ und Default.
+- **P2:** Datenaustausch über Dateien in einem bekannten Format.
+- **P3:** Code und alle Abhängigkeiten abrufbar.
+- **P4:** ein Laufzeitvertrag, der sich ohne die Plattform herstellen lässt.
+
+MoveApps sieht alle vier vor. Trotzdem verletzt jede einzelne App mindestens eine davon, und genau dort scheitert sie. Die Anforderungen sind also notwendig, aber nicht hinreichend. Sie müssen auf zwei Ebenen gelten: Die **Plattform** muss sie vorsehen, und jede **App** muss sich daran halten.
+
+| Anforderung | verletzt durch | Ebene | Apps | Stufe | Abschnitt |
+| --- | --- | --- | ---: | --- | --- |
+| **P1** Parameter maschinenlesbar | `appspec.json` ist kein gültiges JSON | App | 10 | Paketieren | 5.1 |
+| **P2** Dateien in bekanntem Format | Eingabetyp (`MoveStack`, `telemetry`, `move2`) steht nur in der Plattform, nicht in `appspec.json`: Das `.rds` hat kein deklariertes Format | Plattform | 21 | Laufzeit | 5.3 |
+| **P3** Code und Abhängigkeiten abrufbar | deklarierte `providedAppFiles` fehlen im Repository | App | 1 | Paketieren | 5.1 |
+| | Paket nicht mehr auf CRAN | App | 4 | Build | 5.2 |
+| | Abhängigkeit nicht in `appspec.json` deklariert | App | 3 | Laufzeit | 5.2 |
+| **P4** Laufzeitvertrag reproduzierbar | App ist gegen eine ältere Version des Vertrags geschrieben (`getAppFilePath()`, entfernt mit SDK 1.0.0) | App ↔ Plattform-Version | 3 | Laufzeit | 5.4 |
+| *keine (Grenze des Packagers)* | Binärpaket `keyring` braucht `libsecret`, die im Image fehlt | – | 3 | Build | 5.2 |
+| *keine (Testbedingung)* | Setting ohne sinnvollen Default bzw. fehlende Eingabe | – | 6 | Laufzeit | 5.5 |
+| *keine (Testbedingung)* | braucht Zugangsdaten oder Internet | – | 2 | Laufzeit | 5.5 |
+| *keine (App)* | Fehler in der Logik der App | – | 6 | Laufzeit | 5.6 |
+| **gesamt** | | | **59** | | |
+
+Zusätzlich, außerhalb des Scopes: **27 Shiny-Apps** erfüllen P1–P4, brauchen aber während des Laufs eine Person, die in der Oberfläche etwas einstellt. Ausführung ohne Interaktion ist also eine weitere Bedingung, die P1–P4 nicht abdecken.
+
+Lesart:
+
+- **Jede Anforderung wird verletzt** (P1: 10, P2: 21, P3: 8, P4: 3), zusammen bei 42 der 59 Apps, die nicht laufen. Die übrigen 17 liegen an der Testanordnung, an der App selbst oder an einer Grenze des Packagers.
+- **Nur P2 ist auf Ebene der Plattform verletzt.** MoveApps kennt den Eingabetyp jeder App, legt ihn aber nicht dort ab, wo der Packager ihn lesen kann. Alle anderen Verletzungen gehen auf einzelne Apps zurück. Die Plattform sieht die Anforderung vor, prüft sie aber nicht: `jsonlite` akzeptiert ungültiges JSON, und nicht deklarierte Pakete fallen nicht auf, weil auf MoveApps andere vorinstalliert sind.
+- **P4 gilt pro Version des Vertrags.** Eine App ist gegen eine bestimmte SDK-Version geschrieben, das Basis-Image bietet genau eine. Deshalb wird das Basis-Image auf einen Stand der Vorlage festgelegt und nur bewusst aktualisiert (`basis-image-build.md`).
+- **Die Zuordnung ist vereinfacht:** Der `keyring`-Fall ließe sich auch P3 zuordnen, denn Systembibliotheken deklariert `appspec.json` nicht. Er ist hier als Grenze des Packagers geführt, weil der Bau aus dem Quellcode ohne `libsecret` auskommt.
+
+**Lauf vom 03.11.2026** (Variante 2: Start der App über die CWL statt über `cwl-wrapper.sh`, Image `moveapps-r-base:r4.5.1-2`, Ergebnisse in `output/variante2/`): Die 131 Repositories, die in beiden Läufen vorkommen, enden alle im selben Status. Die Organisation hat sich seitdem geändert, es sind jetzt 91 R-Function-Apps:
+
+- `ctmmMoveApp_modelselection` heißt jetzt `ctmm_modelselection`, weiterhin P2.
+- Neu sind `ctmm_akdepop` und `ctmm_speeddistance` (beide P2) sowie `ctmm_overlap` (P1, ungültiges JSON).
+
+Damit verletzen 45 der 62 Apps, die nicht laufen, eine der Anforderungen (P1: 11, P2: 23, P3: 8, P4: 3). Die übrigen 17 sind dieselben wie am 31.10.
+
 ---
 
 ## 6. Einordnung

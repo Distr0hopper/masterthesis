@@ -38,7 +38,7 @@ Das Skript ist nötig, weil `Dockerfile.base` Dateien ins Image kopiert, die im 
 6. **Kontext vervollständigen.** Ein leeres `.Rprofile` anlegen (das Template hat keins, `Dockerfile.base` kopiert eins) und `Dockerfile.base` als `Dockerfile` hineinkopieren.
 7. **Bauen.** `docker build --platform linux/amd64`. Der lange Schritt ist `renv::restore()`, das alle Pakete aus `renv.lock` installiert.
 8. **Veröffentlichen** (nur mit `--push`). `docker push` nach ghcr.io. Das Package muss dort öffentlich sein, damit jeder die generierten CWL-Dateien bauen kann.
-9. **Nächsten Schritt ausgeben.** `DEFAULT_IMAGE` in `moveapps_cwl_packager/packager.py` auf den neuen Tag setzen.
+9. **Nächsten Schritt ausgeben.** Liest den Digest des veröffentlichten Images und gibt `DEFAULT_IMAGE = "<tag>@<digest>"` für `moveapps_cwl_packager/packager.py` aus.
 
 ```bash
 bash build-base-image.sh --check                                                  # nur Schritte 1–4
@@ -54,7 +54,8 @@ bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:<tag> --push
 | **Template-Commit festgelegt** (`TEMPLATE_REF`) statt immer `master` | Ein Tag steht für genau eine R-Umgebung und lässt sich aus dem Repository wieder bauen. Mit `master` hinge die Umgebung vom Build-Datum ab. |
 | **Ein Update der R-Umgebung ist ein bewusster Schritt** | Es ändert das Verhalten aller Apps. Gemessen: Mit dem `master`-Stand vom 03.11.2026 (moveapps 1.0.1 → 1.2.0, move2 0.4.4 → 0.5.0) gab RemoveOutliers seine Spalten in anderer Reihenfolge aus, ohne jede Änderung an Packager oder App. |
 | **R-Version prüfen** | `renv.lock` ist für eine R-Version erstellt. Das Template-`master` verlangt seit 09/2026 R 4.6.1, `Dockerfile.base` baut auf R 4.5.1. Ohne den Check wäre das stillschweigend auseinandergelaufen. |
-| **Veröffentlichte Tags werden nie überschrieben** | Veröffentlichte CWL-Dateien verweisen auf den Tag. Ein überschriebener Tag ließe bestehende Tools in einer anderen Umgebung laufen. |
+| **Referenz als `<tag>@<digest>`** statt nur über den Tag | Ein Tag ist ein verschiebbarer Zeiger, der Digest ist der Hash des Inhalts. Steht beides im `FROM`, baut Docker auf dem Digest und ignoriert den Tag. Der Tag bleibt nur als lesbares Label (welche R-Umgebung?). Eine veröffentlichte CWL baut so immer auf exakt demselben Image, auch wenn der Tag überschrieben oder gelöscht wird. |
+| **Veröffentlichte Tags werden trotzdem nie überschrieben** | Der Digest schützt die CWL-Dateien, das Label soll aber auch für Menschen eindeutig bleiben: Ein Tag steht für genau eine R-Umgebung. |
 | **`linux/amd64`** | Die Zielumgebung sind Linux-Server und HPC-Systeme. Auf Apple Silicon wird emuliert, deshalb dauert der Build dort lange. |
 
 ## Ablauf eines Updates der R-Umgebung
@@ -62,11 +63,11 @@ bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:<tag> --push
 1. `TEMPLATE_REF` auf den neuen Template-Commit setzen und die `rocker/geospatial`-Version in `Dockerfile.base` an die R-Version in dessen `renv.lock` angleichen.
 2. Bauen und unter neuem Tag veröffentlichen, z. B. `moveapps-r-base:r4.6.1-1`.
 3. Die Evaluation laufen lassen (`evaluation/evaluate_movestore.py --default-image <neuer Tag>`) und mit dem vorherigen Lauf vergleichen.
-4. `DEFAULT_IMAGE` hochsetzen. Bereits paketierte Tools behalten ihren alten Tag.
+4. `DEFAULT_IMAGE` auf das ausgegebene `<tag>@<digest>` setzen. Bereits paketierte Tools behalten ihr altes Image.
 
 ## Versionen
 
-| Tag | Template-Commit | Inhalt |
-| --- | --- | --- |
-| `moveapps-r-wrapper:r4.5.1-1` | `9e0fe74` (moveapps 1.0.1) | R-Umgebung + Startdateien der Vorlage (`sdk.R`, `start-process.sh`) + `cwl-wrapper.sh` |
-| `moveapps-r-base:r4.5.1-2` | `9e0fe74` (moveapps 1.0.1) | nur die R-Umgebung. Gleiche Pakete wie `r4.5.1-1`, der Start der App steht jetzt in der CWL |
+| Tag | Digest | Template-Commit | Inhalt |
+| --- | --- | --- | --- |
+| `moveapps-r-wrapper:r4.5.1-1` | `sha256:7feb6be9…5ef33ab1` | `9e0fe74` (moveapps 1.0.1) | R-Umgebung + Startdateien der Vorlage (`sdk.R`, `start-process.sh`) + `cwl-wrapper.sh` |
+| `moveapps-r-base:r4.5.1-2` | `sha256:bf6ac1ee…3f11565` | `9e0fe74` (moveapps 1.0.1) | nur die R-Umgebung. Gleiche Pakete wie `r4.5.1-1`, der Start der App steht jetzt in der CWL |

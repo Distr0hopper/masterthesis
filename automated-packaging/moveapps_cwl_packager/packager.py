@@ -17,10 +17,10 @@ from .github import GitHubClient
 # Public on ghcr.io, so a generated CWL builds anywhere and always on the same base.
 # Pinned by digest: Docker ignores the tag when a digest is given, so the tag is only a
 # readable label, and a re-pushed or deleted tag cannot change what a generated CWL builds on.
-# A change to Dockerfile.base or the template renv.lock gets a new tag
-# (build-base-image.sh --push prints its digest), and then this is bumped.
+# A change to Dockerfile.base or TEMPLATE_VERSION gets a new tag
+# (build-base-image.sh --push prints its <tag>@<digest>), and then this is bumped.
 # Up to r4.5.1-1 published as moveapps-r-wrapper, which still contained cwl-wrapper.sh.
-DEFAULT_IMAGE = "ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-2@sha256:bf6ac1ee14f2a163fd72437289cd648ddde63c3fa870d1f80c78089bd3f11565"
+DEFAULT_IMAGE = "ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-3@sha256:fabf5d09b72be2e890f840c4a2921c6ecf75dc5045f7d2882e13b3936002fe48"
 
 
 class PackagingError(Exception):

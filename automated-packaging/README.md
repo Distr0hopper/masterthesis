@@ -57,9 +57,10 @@ Generated CWL files are portable and reproducible: the base image is public and 
 
 `Dockerfile.base` builds the image in these layers (top to bottom = slow to fast):
 
-1. **`rocker/geospatial:4.5.1`** — Ubuntu + R + geospatial system libraries
+1. **`rocker/geospatial:<version>`** — Ubuntu + R + geospatial system libraries; the version is the template's (`FROM` in its `Dockerfile` at `TEMPLATE_VERSION`, passed in as `ROCKER_TAG`), currently 4.5.1
 2. **Create `moveapps` user** — non-root user that runs the app
 3. **`renv::restore()`** — restores all R packages from `movestore/Template_R_Function_App`'s `renv.lock` (the slow step, ~minutes)
+4. **Provenance** — `MOVEAPPS_ROCKER_TAG` and `MOVEAPPS_TEMPLATE_VERSION` as environment variables (readable from R with `Sys.getenv()`) and as labels (`docker inspect`)
 The template's start files (`sdk.R`, `start-process.sh`) are not in the image: they are meant for local development (they load a `.env` file and install the SDK package from GitHub, which fails under cwltool's `--net=none`). The generated CWL takes their place.
 
 ### How the CWL starts the app
@@ -111,22 +112,22 @@ pip install -e .
 
 Packaging needs no local build: the default base image is published on ghcr.io (`DEFAULT_IMAGE` in `packager.py`). It was called `moveapps-r-wrapper` up to `r4.5.1-1`, which still contained the removed `cwl-wrapper.sh`; CWL files packaged with it keep referencing it.
 
-Rebuild only if the template `renv.lock` or `Dockerfile.base` changes. `build-base-image.sh` fetches the template R environment from `movestore/Template_R_Function_App` at a pinned commit (`TEMPLATE_REF`, the one `moveapps-r-wrapper:r4.5.1-1` was built from) and builds the image; moving `TEMPLATE_REF` changes the R packages of every app and needs a new tag; this takes a long time due to `renv::restore()` (much longer on Apple Silicon, where amd64 is emulated). To publish a new version, push it under a new tag and bump `DEFAULT_IMAGE` to the `<tag>@<digest>` the script prints. Never re-push an existing tag: CWL files that were already published reference it, and their content must not change.
+Rebuild only if `TEMPLATE_VERSION` or `Dockerfile.base` changes. `build-base-image.sh` fetches the template R environment from `movestore/Template_R_Function_App` at a release tag (`TEMPLATE_VERSION`, currently `v4.0.0`: same renv files and Dockerfile as commit `9e0fe74`, which `r4.5.1-1` and `r4.5.1-2` were built from) and builds the image; moving `TEMPLATE_VERSION` changes the R packages of every app and needs a new tag; this takes a long time due to `renv::restore()` (much longer on Apple Silicon, where amd64 is emulated). To publish a new version, push it under a new tag and bump `DEFAULT_IMAGE` to the `<tag>@<digest>` the script prints. Never re-push an existing tag: CWL files that were already published reference it, and their content must not change.
 
 ```bash
-bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-2 --push
+bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-3 --push
 ```
 
 For a local experiment, `bash build-base-image.sh` builds `moveapps-r-base:latest`; pass it with `--default-image`.
 
 Before building, `build-base-image.sh` checks the template (`bash build-base-image.sh --check` runs only these checks):
 
-- it notes when the template's `master` is newer than `TEMPLATE_REF`, with a link to the changes; the build still uses `TEMPLATE_REF`
-- it fails when the R version in the template's `renv.lock` is not the one of `rocker/geospatial` in `Dockerfile.base`
+- it notes when the template has a newer release than `TEMPLATE_VERSION`, with a link to the changes; the build still uses `TEMPLATE_VERSION`
+- it reads the `rocker/geospatial` version from the template's `Dockerfile` and fails when it is not the R version of the template's `renv.lock`, or when the template does not build on `rocker/geospatial`
 
 Updating the R environment is a deliberate step, since it can change the behaviour of every packaged app:
 
-1. set `TEMPLATE_REF` to the new template commit and the `rocker/geospatial` version in `Dockerfile.base` to the R version of its `renv.lock`
+1. set `TEMPLATE_VERSION` to the new release tag of the template; the R and rocker version follow from it
 2. build and push a new tag, e.g. `moveapps-r-base:r4.6.1-1`
 3. run the evaluation (`evaluation/evaluate_movestore.py --default-image <new tag>`) and compare it with the previous run
 4. bump `DEFAULT_IMAGE` to the printed `<tag>@<digest>`; tools packaged before keep their image

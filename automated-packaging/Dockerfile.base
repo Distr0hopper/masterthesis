@@ -1,9 +1,13 @@
+# check=skip=InvalidDefaultArgInFrom
 # MoveApps R SDK base image for CWL packaging.
 # Contains the full R environment from the MoveApps Template_R_Function_App, including the moveapps
 # SDK package, and no code of its own: each generated CWL starts the app through the SDK itself.
 # Build once with build-base-image.sh; all per-app images just copy RFunction.R on top.
 
-FROM rocker/geospatial:4.5.1
+# Set by build-base-image.sh from the template's Dockerfile at TEMPLATE_VERSION; no default, so the
+# R version is written down in one place only (hence the skipped check in the first line)
+ARG ROCKER_TAG
+FROM rocker/geospatial:${ROCKER_TAG}
 
 LABEL org.opencontainers.image.description="MoveApps R SDK base image for CWL-based workflow packaging"
 
@@ -43,6 +47,13 @@ RUN R -e 'renv::restore(confirm = FALSE)'
 USER root
 RUN chmod -R o+rX /home/moveapps
 USER moveapps
-# last, so changing it does not invalidate the cached renv::restore() layer
-LABEL org.opencontainers.image.source="https://github.com/Distr0hopper/masterthesis"
+# last, so changing them does not invalidate the cached renv::restore() layer.
+# Where the R environment comes from, readable in the container (Sys.getenv) and via docker inspect
+ARG ROCKER_TAG
+ARG TEMPLATE_VERSION
+ENV MOVEAPPS_ROCKER_TAG=$ROCKER_TAG \
+    MOVEAPPS_TEMPLATE_VERSION=$TEMPLATE_VERSION
+LABEL org.opencontainers.image.source="https://github.com/Distr0hopper/masterthesis" \
+      io.github.distr0hopper.moveapps.rocker-tag=$ROCKER_TAG \
+      io.github.distr0hopper.moveapps.template-version=$TEMPLATE_VERSION
 ENTRYPOINT []

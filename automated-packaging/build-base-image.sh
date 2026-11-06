@@ -1,6 +1,7 @@
 #!/bin/bash
 # Fetch the MoveApps template R environment and build the shared default image.
-# Run this once; re-run only when the template renv.lock or Dockerfile.base changes.
+# Run this once; re-run only when TEMPLATE_VERSION or Dockerfile.base changes. The rocker/geospatial
+# version comes from the template's Dockerfile at TEMPLATE_VERSION, so moving it moves R too.
 #
 # Usage:
 #   bash build-base-image.sh [--tag TAG] [--push]
@@ -18,10 +19,11 @@ IMAGE_TAG="moveapps-r-base:latest"
 PUSH=false
 CHECK_ONLY=false
 TEMPLATE_REPO="movestore/Template_R_Function_App"
-# Pinned, so a rebuild restores the same R environment: master moves on (since 2026-09 it expects
-# R 4.6.1, while Dockerfile.base is on R 4.5.1). This is the commit moveapps-r-wrapper:r4.5.1-1 was built from
-# (moveapps 1.0.1); moving to a newer one is a change of the R environment and gets its own tag.
-TEMPLATE_REF="9e0fe7439310b23500f1528db291a82c20135ffe"
+# A release tag of the template, so a rebuild restores the same R environment: master moves on
+# (since v4.0.2 it expects R 4.6.1). v4.0.0 (R 4.5.1, moveapps 1.0.1) has the same renv files and
+# Dockerfile as commit 9e0fe74, which moveapps-r-wrapper:r4.5.1-1 and moveapps-r-base:r4.5.1-2 were
+# built from. Moving to a newer release is a change of the R environment and gets its own tag.
+TEMPLATE_VERSION="v4.0.0"
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -34,34 +36,33 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGER_PY="$SCRIPT_DIR/moveapps_cwl_packager/packager.py"
-DOCKERFILE_BASE="$SCRIPT_DIR/Dockerfile.base"
 
-# Only a notice: moving TEMPLATE_REF is a deliberate update (new tag, evaluation run again), so a
-# newer master never changes the build by itself
-echo "==> Checking whether the template has moved on since TEMPLATE_REF..."
-if master="$(git ls-remote "https://github.com/${TEMPLATE_REPO}.git" refs/heads/master 2>/dev/null | cut -f1)" \
-    && [[ -n "$master" ]]; then
-    if [[ "$master" == "$TEMPLATE_REF" ]]; then
-        echo "    TEMPLATE_REF is the template's master."
+# Only a notice: moving TEMPLATE_VERSION is a deliberate update (new tag, evaluation run again), so
+# a newer release never changes the build by itself
+echo "==> Checking whether the template has a newer release than ${TEMPLATE_VERSION}..."
+if latest="$(git ls-remote --tags --refs --sort=-version:refname "https://github.com/${TEMPLATE_REPO}.git" 'v*' 2>/dev/null \
+        | head -1 | sed 's|.*refs/tags/||')" && [[ -n "$latest" ]]; then
+    if [[ "$latest" == "$TEMPLATE_VERSION" ]]; then
+        echo "    ${TEMPLATE_VERSION} is the template's latest release."
     else
-        echo "NOTICE: the template's master (${master:0:7}) is newer than TEMPLATE_REF (${TEMPLATE_REF:0:7})."
-        echo "        Building the pinned commit. Changes: https://github.com/${TEMPLATE_REPO}/compare/${TEMPLATE_REF}...master"
+        echo "NOTICE: the template has a newer release (${latest}) than TEMPLATE_VERSION (${TEMPLATE_VERSION})."
+        echo "        Building ${TEMPLATE_VERSION}. Changes: https://github.com/${TEMPLATE_REPO}/compare/${TEMPLATE_VERSION}...${latest}"
     fi
 else
-    echo "NOTICE: could not reach github.com/${TEMPLATE_REPO} to compare TEMPLATE_REF with master."
+    echo "NOTICE: could not reach github.com/${TEMPLATE_REPO} to look up its releases."
 fi
 
 BUILD_CTX="$(mktemp -d)"
 trap 'rm -rf "$BUILD_CTX"' EXIT
 
-echo "==> Fetching template R environment from github.com/${TEMPLATE_REPO}@${TEMPLATE_REF} ..."
+echo "==> Fetching template R environment from github.com/${TEMPLATE_REPO}@${TEMPLATE_VERSION} ..."
 
 fetch_file() {
     local path="$1"
     local dest="$BUILD_CTX/$path"
     mkdir -p "$(dirname "$dest")"
     curl -fsSL \
-        "https://raw.githubusercontent.com/${TEMPLATE_REPO}/${TEMPLATE_REF}/${path}" \
+        "https://raw.githubusercontent.com/${TEMPLATE_REPO}/${TEMPLATE_VERSION}/${path}" \
         -o "$dest"
 }
 
@@ -69,22 +70,29 @@ fetch_file "renv.lock"
 fetch_file "renv/activate.R"
 fetch_file "renv/settings.dcf"
 
-# renv.lock is made for one R version; restored on another, packages may not build or behave
-# differently, so the R of the base image in Dockerfile.base must be the one the lock names
+# The rocker version is the template's (FROM in its Dockerfile), so TEMPLATE_VERSION is the only place
+# that sets it. renv.lock is made for one R version; restored on another, packages may not build or
+# behave differently, so the template must not contradict itself.
+fetch_file "Dockerfile"
+rocker_tag="$(sed -n 's|^FROM rocker/geospatial:\([^ ]*\).*$|\1|p' "$BUILD_CTX/Dockerfile")"
 lock_r="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["R"]["Version"])' "$BUILD_CTX/renv.lock")"
-image_r="$(sed -n 's|^FROM rocker/geospatial:\(.*\)$|\1|p' "$DOCKERFILE_BASE")"
-if [[ "$lock_r" != "$image_r" ]]; then
-    echo "ERROR: the template's renv.lock at ${TEMPLATE_REF:0:7} is for R ${lock_r}, but Dockerfile.base builds on"
-    echo "       rocker/geospatial:${image_r:-?}. Move both together."
+if [[ -z "$rocker_tag" ]]; then
+    echo "ERROR: the template's Dockerfile at ${TEMPLATE_VERSION} does not build on rocker/geospatial."
     exit 1
 fi
-echo "    renv.lock and Dockerfile.base agree on R ${lock_r}."
+if [[ "$lock_r" != "$rocker_tag" ]]; then
+    echo "ERROR: at ${TEMPLATE_VERSION} the template's Dockerfile builds on rocker/geospatial:${rocker_tag},"
+    echo "       but its renv.lock is for R ${lock_r}."
+    exit 1
+fi
+echo "    Template Dockerfile and renv.lock agree: rocker/geospatial:${rocker_tag}, R ${lock_r}."
 
 if $CHECK_ONLY; then
     exit 0
 fi
 
-# Published CWL files reference the tag, so a pushed tag must never change. Checked before the
+# Published CWL files reference the image by digest, so a re-push would not change them, but a tag
+# still names exactly one R environment, so a pushed tag is never reused. Checked before the
 # long build; anything other than "not found" (network, auth) aborts rather than risk an overwrite.
 if $PUSH; then
     echo "==> Checking that ${IMAGE_TAG} is not published yet..."
@@ -102,11 +110,14 @@ fi
 # The template repo has no .Rprofile; create an empty one so the Dockerfile COPY succeeds
 touch "$BUILD_CTX/.Rprofile"
 
+# replaces the template's Dockerfile, which was only read for its rocker version
 cp "$SCRIPT_DIR/Dockerfile.base" "$BUILD_CTX/Dockerfile"
 
 echo ""
 echo "==> Building default image (${IMAGE_TAG})..."
 docker build --platform linux/amd64 \
+    --build-arg ROCKER_TAG="$rocker_tag" \
+    --build-arg TEMPLATE_VERSION="$TEMPLATE_VERSION" \
     -t "$IMAGE_TAG" \
     -f "$BUILD_CTX/Dockerfile" \
     "$BUILD_CTX"

@@ -187,10 +187,32 @@ Empfohlene Gewichtung: Die mit ★ markierten Punkte sind die stärksten Kandida
 
 ### 5.6 R-Pakete aus dem datierten Snapshot, Build scheitert laut
 
-- **Was:** Die Pakete aus `appspec.json` kommen aus dem Repository, das das Wrapper-Image (rocker) festlegt: ein datierter P3M-Snapshot mit Linux-Binärpaketen. Nach der Installation prüft der Build, ob alle Pakete ladbar sind, und bricht sonst mit ihren Namen ab.
+- **Was:** Die Pakete aus `appspec.json` kommen aus dem Repository, das das Basis-Image (von `rocker/geospatial:4.5.1` geerbt) festlegt: ein datierter P3M-Snapshot vom 30.10.2025 mit Linux-Binärpaketen. Nach der Installation prüft der Build, ob alle Pakete ladbar sind, und bricht sonst mit ihren Namen ab.
 - **Warum:** Reproduzierbar wie der gepinnte Commit, etwa 5-mal schnellere Builds, und Fehler landen dort, wo sie entstehen. `install.packages()` meldet einen Fehlschlag nur als Warnung, vorher fiel ein fehlendes Paket deshalb erst zur Laufzeit auf. Gefunden wurde das bei der Evaluation gegen alle movestore-Apps.
 - **Trade-off:** Binärpakete setzen die Systembibliotheken voraus, gegen die sie gebaut wurden (`keyring` braucht `libsecret`). Aus dem Quellcode kompiliert käme `keyring` ohne aus.
-- **Alternativen:** aktuelles CRAN als Quellcode (vorher: langsam, nicht reproduzierbar, scheitert an fehlenden Headern), die `renv.lock` des Repos (nur 62 von 88 Apps haben eine), Systembibliotheken einzeln nachrüsten (Sonderfälle).
+- **Alternativen:**
+  - aktuelles CRAN als Quellcode (vorher: langsam, nicht reproduzierbar, scheitert an fehlenden Headern)
+  - die `renv.lock` des Repos (nur 62 von 88 Apps haben eine)
+  - Systembibliotheken einzeln nachrüsten (Sonderfälle)
+  - die rocker-Version aus dem `Dockerfile` der App, also ein Basis-Image pro R-Version. Ausgewertet am paketierten Commit aller 91 R-Apps (Stand 05.11.2026):
+    - **Keine verlässliche Quelle.** 24 Apps haben kein `Dockerfile`, 5 bauen auf privaten Images von couchbits bzw. `condaforge`. Bei den übrigen steht der Stand des Templates, aus dem die App angelegt wurde (4.3.2: 26, 4.2.1: 15, 4.3.1: 12, 4.5.1: 6, 4.4.2: 2, 4.6.1: 1). Teils widerspricht er der eigenen `renv.lock` (`animation-moveVis`: `rocker/geospatial:4.4.2`, `renv.lock` mit R 4.6.1).
+    - **Behebt keinen der versionsbedingten Fehlschläge.** `moveVis` war zum Snapshot-Datum der rocker-Version der App schon von CRAN entfernt, `nestR` war nie dort, `Nest-Use-Radius` und `RoostSites` haben kein `Dockerfile`. Das SDK, gegen das eine App geschrieben ist (`getAppFilePath()`, 5.4), kommt nicht aus dem rocker-Image, sondern aus dem Template: bei alten Apps als `sdk.R` + `src/` im Repository, bei neuen als Paket `moveapps` in dessen `renv.lock`.
+    - **Aufwand:** ein Basis-Image pro R-Version, jedes mit passender Template-`renv.lock` und passendem SDK, also mehrere Laufzeitverträge statt einem.
+  - die R-Version aus der `renv.lock` der App, Template als Fallback (63 von 91 Apps haben eine, 28 fielen auf den Fallback). Die R-Version legt das rocker-Image und damit dessen CRAN-Snapshot fest (aus den Image-Configs von rocker):
+
+    | R in `renv.lock` der App | Apps | CRAN-Snapshot | laufen schon auf 4.5.1 |
+    | --- | ---: | --- | ---: |
+    | 4.2.1 | 16 | 2022-10-28 | 3 |
+    | 4.3.1 | 12 | 2023-10-30 | 6 |
+    | 4.3.2 | 25 | 2024-02-28 | 11 |
+    | 4.4.2 | 2 | 2025-02-27 | 0 |
+    | 4.5.1 | 6 | 2025-10-30 | 5 |
+    | 4.6.1 | 2 | 2026-10-28 | 0 |
+
+    - **Keine Anforderung der App.** Die R-Version ist die des Templates, als die App angelegt wurde. 20 der 53 Apps mit R 4.2/4.3 laufen unverändert auf R 4.5.1.
+    - **Behebt keinen der versionsbedingten Fehlschläge.** `rgeos`/`maptools` wären im Snapshot von 2022 noch enthalten, aber `Nest-Use-Radius` und `RoostSites` haben keine `renv.lock` und fielen auf den Fallback. `animation-moveVis` nennt R 4.6.1 (Snapshot 2026, `moveVis` seit 2023 entfernt). `nestR` war nie auf CRAN, `getAppFilePath()` hängt am SDK.
+    - **Widerspricht dem Template.** Die `renv.lock` des Templates (`moveapps 1.0.1`) ist für R 4.5.1. Pro R-Version bräuchte es einen älteren Template-Commit, und vor SDK 1.0 gibt es das Paket `moveapps` nicht (nur 7 der 63 Lockfiles enthalten es): Der Start über `moveapps::runMoveAppsApp()` bräche, es wären mehrere Laufzeitverträge.
+    - **Umgesetzt** ist nur der unstrittige Teil: Die rocker-Version kommt aus dem `Dockerfile` des Templates an `TEMPLATE_VERSION` und steht als `MOVEAPPS_ROCKER_TAG`/`MOVEAPPS_TEMPLATE_VERSION` im Image (`basis-image-build.md`).
 - **Code:** `generators.py` (`generate_dockerfile_content`), Details in `evaluation-movestore.md`
 
 ---

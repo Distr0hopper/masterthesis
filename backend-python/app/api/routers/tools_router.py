@@ -173,7 +173,7 @@ async def package(
             logger.warning(f"User {current_user.id} not permitted to package a new version of repo {dto.repo_url}")
             raise ForbiddenException("Insufficient permission to package a new version of this tool")
         tool = await tools_service.package_next_version(
-            existing, dto.description, format_labels, dto.expected_commit_sha
+            existing, dto.description, format_labels, dto.expected_commit_sha, domains=dto.domains
         )
     else:
         tool = await tools_service.create_from_url(

@@ -10,8 +10,10 @@ import type { ToolDetailDisplayModel } from '@/api/tools';
 interface ToolReviewStepProps {
   /** e.g. "New tool" or "New version of remove-outliers" */
   title: ReactNode;
-  /** name and domains shown but not editable - a new version keeps its lineage's */
-  locked?: boolean;
+  /** name shown but not editable - a new version keeps its lineage's */
+  nameLocked?: boolean;
+  /** domains shown but not editable - a new uploaded version keeps its lineage's */
+  domainsLocked?: boolean;
   /** shown under the name - e.g. that it's taken, or which tool gets the new version */
   nameNotice?: ReactNode;
   descriptionPlaceholder?: string;
@@ -31,7 +33,8 @@ interface ToolReviewStepProps {
  */
 export function ToolReviewStep({
   title,
-  locked = false,
+  nameLocked = false,
+  domainsLocked = false,
   nameNotice,
   descriptionPlaceholder,
   previewModel,
@@ -50,9 +53,9 @@ export function ToolReviewStep({
           <UploadMetadataFields
             nameLabel="Tool Name"
             namePlaceholder="e.g. remove-outliers"
-            nameReadOnly={locked}
+            nameReadOnly={nameLocked}
             nameNotice={nameNotice}
-            domainsReadOnly={locked}
+            domainsReadOnly={domainsLocked}
             descriptionPlaceholder={descriptionPlaceholder}
           />
           <FormatLabelFields

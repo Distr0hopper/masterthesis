@@ -49,7 +49,7 @@ interface PackageFromGitHubWizardProps {
 /**
  * Package a MoveApps GitHub repo as a tool - the same source -> details & review
  * flow as ManualUploadWizard, with the repo URL as the source. A repo that's already
- * packaged becomes a new version of its tool instead (name and domains locked).
+ * packaged becomes a new version of its tool instead (name locked, domains prefilled).
  *
  * This part owns only the URL and the preview query. Everything read from a preview - the
  * form, the format labels, the step - lives in PackageWizardSteps, keyed by the preview:
@@ -142,7 +142,7 @@ function PackageWizardSteps({ preview, repoSource, isReading, readError, canFetc
   const [step, setStep] = useState(reviewable ? 2 : 1);
   const { form } = useUploadMetadataForm(
     preview && {
-      // a new version keeps its lineage's name and domains - shown locked
+      // a new version keeps its lineage's name - shown locked - and starts from its domains
       name: existing?.name ?? preview.repoName,
       domains: existing?.domains ?? [],
       description: preview.description ?? '',
@@ -271,7 +271,7 @@ function PackageWizardSteps({ preview, repoSource, isReading, readError, canFetc
         {step === 2 && preview && previewModel && (
           <ToolReviewStep
             title={existing ? `New version of ${existing.name}` : 'New tool'}
-            locked={isNewVersion}
+            nameLocked={isNewVersion}
             nameNotice={nameNotice}
             descriptionPlaceholder="Taken from the repository's README - or write your own"
             previewModel={previewModel}

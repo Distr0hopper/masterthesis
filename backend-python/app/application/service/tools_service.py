@@ -338,12 +338,14 @@ class ToolsService:
         description_override: str | None,
         format_labels: list[ManualFormatLabel] | None = None,
         expected_commit_sha: str | None = None,
+        domains: list[str] | None = None,
     ) -> Component:
         """Package the repo `existing` came from again, as the next version of its lineage -
         refused when the lineage's newest version already is at the repo's current commit.
 
         `existing` may be any version of the lineage: the new one always builds on the
-        newest (see _next_packaged_version).
+        newest (see _next_packaged_version). `domains` replaces the newest version's, like
+        updateDomain could right after; None keeps them.
         """
         if existing.repo_url is None:
             raise ManualUploadCannotBeRepackagedError()
@@ -354,15 +356,17 @@ class ToolsService:
         if result.commit_sha and head.repo_commit_sha == result.commit_sha:
             raise AlreadyPackagedError(result.repo_name, result.commit_sha)
 
-        tool = self._next_packaged_version(head, result, description_override)
+        tool = self._next_packaged_version(head, result, description_override, domains)
         return await self.add_manual_version(tool, format_labels)
 
     @staticmethod
-    def _next_packaged_version(head: Component, result: PackagingResult, description_override: str | None) -> Component:
+    def _next_packaged_version(
+        head: Component, result: PackagingResult, description_override: str | None, domains: list[str] | None
+    ) -> Component:
         """The next version of a packaged lineage, from its newest version `head` - the
-        lineage's current truth for who made it, where it lives and which domains it serves -
-        and what packaging the repo returned. add_manual_version numbers it and carries the
-        hand labels forward."""
+        lineage's current truth for who made it, where it lives and, unless `domains` says
+        otherwise, which domains it serves - and what packaging the repo returned.
+        add_manual_version numbers it and carries the hand labels forward."""
         return Component(
             kind=ComponentKind.TOOL,
             name=head.name,
@@ -373,7 +377,10 @@ class ToolsService:
             cwl_content=result.cwl,
             description=description_override if description_override is not None else result.description,
             source=head.source,
-            domains=[ComponentDomain(domain=d.domain) for d in head.domains],
+            domains=[
+                ComponentDomain(domain=d)
+                for d in (domains if domains is not None else [d.domain for d in head.domains])
+            ],
         )
 
     @staticmethod

@@ -205,7 +205,8 @@ export function ManualUploadWizard({ onSuccess, parent }: ManualUploadWizardProp
         {wizard.step === 2 && parsed && previewModel && (
           <ToolReviewStep
             title={parent ? `New version of ${parent.name}` : 'New tool'}
-            locked={!!parent}
+            nameLocked={!!parent}
+            domainsLocked={!!parent}
             nameNotice={nameNotice}
             descriptionPlaceholder="Taken from the file's doc: field - or write your own"
             previewModel={previewModel}

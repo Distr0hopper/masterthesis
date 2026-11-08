@@ -138,6 +138,15 @@ def test_packaging_a_new_commit_adds_the_next_version_from_the_lineage_head() ->
     assert [d.domain for d in v3.domains] == ["animal_behavior"]
 
 
+def test_packaging_a_new_version_can_change_its_domains() -> None:
+    v1 = packaged(1, "c1")
+    tools_service, _ = service(v1)
+
+    v2 = asyncio.run(tools_service.package_next_version(v1, None, domains=["earth_observation", "animal_behavior"]))
+
+    assert [d.domain for d in v2.domains] == ["earth_observation", "animal_behavior"]
+
+
 def test_packaging_an_unchanged_repo_is_refused() -> None:
     tools_service, repository = service(packaged(1, "c2"))
     with pytest.raises(AlreadyPackagedError):

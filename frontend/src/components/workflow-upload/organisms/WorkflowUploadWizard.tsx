@@ -58,8 +58,9 @@ function blockersOf(parsed: ParseWorkflowResponseDto | undefined): string[] {
 
 interface WorkflowUploadWizardProps {
   /**
-   * The newest version of the workflow to upload the next version of - name and domains are
-   * its lineage's, shown locked, and every step starts from what it ran there.
+   * The newest version of the workflow to upload the next version of - the name is its
+   * lineage's, shown locked, the domains start from it, and every step starts from what it
+   * ran there.
    */
   parent?: WorkflowDetailDisplayModel;
 }
@@ -141,7 +142,11 @@ export function WorkflowUploadWizard({ parent }: WorkflowUploadWizardProps) {
         {
           id: parent.id,
           file,
-          dto: { description: values.description || null, componentConfigs: configs.toDtos() },
+          dto: {
+            domains: values.domains,
+            description: values.description || null,
+            componentConfigs: configs.toDtos(),
+          },
         },
         {
           onSuccess: (created) => {
@@ -238,7 +243,7 @@ export function WorkflowUploadWizard({ parent }: WorkflowUploadWizardProps) {
             onChange={configs.update}
             onApplyDomainsToAll={configs.applyDomainsToAll}
             onNameConflictChange={configs.setNameConflict}
-            locked={!!parent}
+            nameLocked={!!parent}
           />
         )}
 

@@ -77,7 +77,7 @@ export interface WorkflowStepCommandExecuteRequest {
 export interface ComponentConfigDto {
   stepId: string;
   reuseComponentId?: string | null;
-  /** your tool the step's CWL becomes the next version of - keeps its name and domains */
+  /** your tool the step's CWL becomes the next version of - keeps its name, and its domains unless `domains` replaces them */
   newVersionOfId?: string | null;
   name?: string | null;
   domains?: string[] | null;
@@ -128,10 +128,14 @@ export interface PreviousStepComponentDto {
   descriptionChanged: boolean;
   /** the step may become that tool's next version - your own, not packaged from GitHub */
   canAddVersion: boolean;
+  /** that component's domains - where a next version of it starts from */
+  domains: string[];
 }
 
-/** An upload as the next version of a workflow - name and domains are its lineage's. */
+/** An upload as the next version of a workflow - the name is its lineage's. */
 export interface AddWorkflowVersionDto {
+  /** replaces the parent's domains - left out, the new version keeps them */
+  domains?: string[];
   description?: string | null;
   componentConfigs: ComponentConfigDto[];
 }

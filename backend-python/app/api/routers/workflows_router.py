@@ -184,7 +184,7 @@ async def add_version(
     components_service: Annotated[ComponentsService, Depends(ComponentsService.get_service)],
 ) -> WorkflowDetailDto:
     """An uploaded workflow as the next version of this one - like POST /workflows, with the
-    lineage's name and domains. Its steps can also become the next version of the caller's
+    lineage's name, and its domains unless the request replaces them. Its steps can also become the next version of the caller's
     tools (componentConfigs[].newVersionOfId)."""
     parent = await components_service.get_visible_component(workflow_id, current_user, ComponentKind.WORKFLOW)
     if not ComponentPermissionValidator(current_user).can_update(parent):
@@ -195,7 +195,13 @@ async def add_version(
     _require_size(content)
 
     workflow = await workflows_service.add_version_from_upload(
-        parent, content, dto.file.filename, dto.description, _configs_by_step(dto.component_configs), current_user.id
+        parent,
+        content,
+        dto.file.filename,
+        dto.description,
+        _configs_by_step(dto.component_configs),
+        current_user.id,
+        domains=dto.domains,
     )
     logger.info(f"Added version {workflow.version} to workflow '{workflow.name}' ({workflow.id})")
     favorited_names = await components_service.favorited_names(current_user)

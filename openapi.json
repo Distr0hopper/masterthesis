@@ -2310,7 +2310,7 @@
           "workflows"
         ],
         "summary": "Add Version",
-        "description": "An uploaded workflow as the next version of this one - like POST /workflows, with the\nlineage's name and domains. Its steps can also become the next version of the caller's\ntools (componentConfigs[].newVersionOfId).",
+        "description": "An uploaded workflow as the next version of this one - like POST /workflows, with the\nlineage's name, and its domains unless the request replaces them. Its steps can also become the next version of the caller's\ntools (componentConfigs[].newVersionOfId).",
         "operationId": "add_version_workflows__workflow_id__versions_post",
         "security": [
           {
@@ -3224,6 +3224,28 @@
             "contentMediaType": "application/octet-stream",
             "title": "Cwlfile"
           },
+          "domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "items": {
+              "enum": [
+                "animal_behavior",
+                "earth_observation",
+                "other",
+                "domain_agnostic"
+              ]
+            },
+            "title": "Domains"
+          },
           "repoCommitSha": {
             "anyOf": [
               {
@@ -3273,6 +3295,28 @@
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
+          "domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "items": {
+              "enum": [
+                "animal_behavior",
+                "earth_observation",
+                "other",
+                "domain_agnostic"
+              ]
+            },
+            "title": "Domains"
+          },
           "description": {
             "anyOf": [
               {
@@ -3303,7 +3347,7 @@
           "file"
         ],
         "title": "AddWorkflowVersionRequestDto",
-        "description": "An upload as the next version of a workflow - name and domains are its lineage's."
+        "description": "An upload as the next version of a workflow - the name is its lineage's."
       },
       "AuthResponseDto": {
         "properties": {
@@ -5089,6 +5133,13 @@
           "canAddVersion": {
             "type": "boolean",
             "title": "Canaddversion"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Domains"
           }
         },
         "type": "object",
@@ -5100,7 +5151,8 @@
           "status",
           "cwlChanged",
           "descriptionChanged",
-          "canAddVersion"
+          "canAddVersion",
+          "domains"
         ],
         "title": "PreviousStepComponentDto",
         "description": "What a step of an uploaded new version ran in the workflow's newest version."

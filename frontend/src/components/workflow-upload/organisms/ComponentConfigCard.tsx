@@ -157,9 +157,11 @@ export function ComponentConfigCard({
           <>
             <p className="text-sm text-slate-600">
               This step&apos;s CWL becomes the next version of{' '}
-              <span className="font-mono font-semibold text-slate-900">{previous.name}</span>, keeping its name and
-              domains. It starts as a draft and is published together with the workflow.
+              <span className="font-mono font-semibold text-slate-900">{previous.name}</span>, keeping its name. It
+              starts as a draft and is published together with the workflow.
             </p>
+
+            <DomainMultiSelect value={config.domains} onChange={(domains) => onChange({ domains })} showHints={false} />
 
             <div className="flex flex-col gap-2">
               <Label htmlFor={`component-description-${preview.stepId}`}>Description (optional)</Label>

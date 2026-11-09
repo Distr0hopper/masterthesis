@@ -12,8 +12,6 @@ interface ToolReviewStepProps {
   title: ReactNode;
   /** name shown but not editable - a new version keeps its lineage's */
   nameLocked?: boolean;
-  /** domains shown but not editable - a new uploaded version keeps its lineage's */
-  domainsLocked?: boolean;
   /** shown under the name - e.g. that it's taken, or which tool gets the new version */
   nameNotice?: ReactNode;
   descriptionPlaceholder?: string;
@@ -34,7 +32,6 @@ interface ToolReviewStepProps {
 export function ToolReviewStep({
   title,
   nameLocked = false,
-  domainsLocked = false,
   nameNotice,
   descriptionPlaceholder,
   previewModel,
@@ -55,7 +52,6 @@ export function ToolReviewStep({
             namePlaceholder="e.g. remove-outliers"
             nameReadOnly={nameLocked}
             nameNotice={nameNotice}
-            domainsReadOnly={domainsLocked}
             descriptionPlaceholder={descriptionPlaceholder}
           />
           <FormatLabelFields

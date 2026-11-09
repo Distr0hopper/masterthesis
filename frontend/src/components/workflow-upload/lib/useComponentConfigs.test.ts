@@ -29,6 +29,7 @@ function previous(overrides: Partial<PreviousStepComponentDto> = {}): PreviousSt
     cwlChanged: false,
     descriptionChanged: false,
     canAddVersion: true,
+    domains: ['animal_behavior'],
     ...overrides,
   };
 }
@@ -54,8 +55,11 @@ function step(overrides: Partial<WorkflowStepPreviewDto> = {}): WorkflowStepPrev
 }
 
 describe('initialConfigState - a new workflow version starts from the previous one', () => {
-  it('versions the tool a step ran when its CWL changed and the tool is yours', () => {
-    expect(initialConfigState(step({ previous: previous({ cwlChanged: true }) })).mode).toBe('version');
+  it('versions the tool a step ran when its CWL changed and the tool is yours, starting from its domains', () => {
+    expect(initialConfigState(step({ previous: previous({ cwlChanged: true }) }))).toMatchObject({
+      mode: 'version',
+      domains: ['animal_behavior'],
+    });
   });
 
   it('reuses the same component when the CWL is unchanged', () => {
@@ -100,16 +104,23 @@ describe('toConfigDto - a versioning step', () => {
     expect(toConfigDto(preview, state)).toEqual({
       stepId: 'a',
       newVersionOfId: 'tool-a-v1',
+      domains: ['animal_behavior'],
       description: 'From the doc: field',
       formatLabels: [{ name: 'out', direction: 'output', label: 'GeoTIFF' }],
     });
   });
 
-  it("carries no name or domains - they are the lineage's", () => {
+  it("carries no name - it is the lineage's - but the domains, which may have changed", () => {
     const preview = step({ previous: previous({ cwlChanged: true }) });
-    const dto = toConfigDto(preview, initialConfigState(preview));
+    const dto = toConfigDto(preview, { ...initialConfigState(preview), domains: ['earth_observation'] });
     expect(dto).not.toHaveProperty('name');
-    expect(dto).not.toHaveProperty('domains');
+    expect(dto.domains).toEqual(['earth_observation']);
+  });
+
+  it('needs at least one domain', () => {
+    const preview = step({ previous: previous({ cwlChanged: true }) });
+    const configs = { a: { ...initialConfigState(preview), domains: [] } };
+    expect(validateConfigs([preview], configs, {})).toEqual({ a: 'At least one domain is required.' });
   });
 });
 

@@ -19,7 +19,8 @@ interface ComponentConfigStepProps {
   onChange: (stepId: string, patch: Partial<ComponentConfigState>) => void;
   onApplyDomainsToAll: (domains: string[]) => void;
   onNameConflictChange: (stepId: string, conflict: NameConflict | null) => void;
-  locked?: boolean;
+  /** the workflow name shown but not editable - a new version keeps its lineage's */
+  nameLocked?: boolean;
 }
 
 export function ComponentConfigStep({
@@ -32,7 +33,7 @@ export function ComponentConfigStep({
   onChange,
   onApplyDomainsToAll,
   onNameConflictChange,
-  locked = false,
+  nameLocked = false,
 }: ComponentConfigStepProps) {
   const [bulkDomains, setBulkDomains] = useState<string[]>([]);
   const countOf = (mode: ComponentConfigState['mode']) =>
@@ -50,8 +51,7 @@ export function ComponentConfigStep({
             nameLabel="Workflow Name"
             namePlaceholder="e.g. thin-and-aggregate"
             nameNotice={workflowNameNotice}
-            nameReadOnly={locked}
-            domainsReadOnly={locked}
+            nameReadOnly={nameLocked}
             descriptionPlaceholder="Taken from the workflow's doc: field - or write your own"
           />
         </CardContent>

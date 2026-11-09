@@ -104,4 +104,5 @@ class WorkflowTransformer:
             cwl_changed=previous.cwl_changed,
             description_changed=previous.description_changed,
             can_add_version=previous.can_add_version,
+            domains=sorted(d.domain for d in component.domains),
         )

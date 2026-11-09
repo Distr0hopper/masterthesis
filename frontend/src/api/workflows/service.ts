@@ -26,6 +26,7 @@ export const workflowsService = {
   addVersion(id: string, file: File, dto: AddWorkflowVersionDto): Promise<WorkflowDetailDto> {
     const formData = new FormData();
     formData.append('file', file);
+    dto.domains?.forEach((domain) => formData.append('domains', domain));
     if (dto.description) formData.append('description', dto.description);
     formData.append('componentConfigs', JSON.stringify(dto.componentConfigs));
     return apiClient.post(`${ENDPOINT}/${id}/versions`, formData, {

@@ -281,6 +281,35 @@ async def test_an_uploaded_tool_version_continues_the_lineage(
     assert [v["version"] for v in versions.json()] == [1, 2]
 
 
+async def test_an_uploaded_tool_version_keeps_or_replaces_the_domains(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    v1 = tool("clean-tracks", owner)
+    await save(sessions, owner, v1)
+
+    kept = await upload_tool_version(client, v1, bearer(owner))
+    assert kept.status_code == 201, kept.text
+    assert kept.json()["domains"] == ["animal_behavior"]
+
+    replaced = await client.post(
+        f"/tools/{v1.id}/versions",
+        data={"domains": ["earth_observation", "animal_behavior"]},
+        files={"cwlFile": ("v3.cwl", TOOL_CWL.encode())},
+        headers=bearer(owner),
+    )
+    assert replaced.status_code == 201, replaced.text
+    assert sorted(replaced.json()["domains"]) == ["animal_behavior", "earth_observation"]
+
+    invalid = await client.post(
+        f"/tools/{v1.id}/versions",
+        data={"domains": ["no-such-domain"]},
+        files={"cwlFile": ("v4.cwl", TOOL_CWL.encode())},
+        headers=bearer(owner),
+    )
+    assert invalid.status_code == 422
+
+
 async def create_uploaded_workflow(client: httpx.AsyncClient, headers: dict) -> dict:
     response = await client.post(
         "/workflows",

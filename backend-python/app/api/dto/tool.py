@@ -16,6 +16,7 @@ from app.api.dto.component import (
     EmptyDescriptionToNoneMixin,
     ExistingComponentDto,
     FormatLabelDto,
+    OptionalDomainsValidatorMixin,
     PreviewParameterDto,
 )
 from app.application.commands.commands import ToolCommandType
@@ -102,8 +103,12 @@ class CreateToolRequestDto(
         return None if value == "" else value
 
 
-class AddVersionRequestDto(EmptyRepoCommitShaToNoneMixin, EmptyDescriptionToNoneMixin, CamelModel):
+class AddVersionRequestDto(
+    OptionalDomainsValidatorMixin, EmptyRepoCommitShaToNoneMixin, EmptyDescriptionToNoneMixin, CamelModel
+):
     cwl_file: UploadFile
+    #: replaces the parent's domains - left out, the new version keeps them
+    domains: list[str] | None = Field(default=None, json_schema_extra={"items": {"enum": VALID_DOMAINS}})
     repo_commit_sha: str | None = None
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
     format_labels: Json[list[FormatLabelDto]] = Field(default="[]", validate_default=True)

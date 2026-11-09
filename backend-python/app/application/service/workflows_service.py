@@ -150,7 +150,8 @@ class ComponentConfig:
 
     step_id: str
     reuse_component_id: uuid.UUID | None = None
-    #: the tool the step's CWL becomes the next version of - name and domains are its lineage's
+    #: the tool the step's CWL becomes the next version of - the name is its lineage's, the
+    #: domains too unless `domains` replaces them
     new_version_of_id: uuid.UUID | None = None
     name: str | None = None
     domains: list[str] | None = None
@@ -745,10 +746,11 @@ class WorkflowsService:
         description: str | None,
         component_configs: dict[str, ComponentConfig],
         actor_id: uuid.UUID,
+        domains: list[str] | None = None,
     ) -> Component:
-        """An uploaded workflow as the next version of `parent`'s lineage - its name and
-        domains, the next number. Starts as a draft, like every new version; publishing it
-        supersedes the older ones.
+        """An uploaded workflow as the next version of `parent`'s lineage - its name, its
+        domains unless `domains` replaces them, the next number. Starts as a draft, like
+        every new version; publishing it supersedes the older ones.
 
         Not for a workflow still edited in the builder: its versions come from saving the
         canvas, and an upload would diverge from it."""
@@ -762,7 +764,7 @@ class WorkflowsService:
             filename,
             head.name,
             description,
-            [d.domain for d in head.domains],
+            domains if domains is not None else [d.domain for d in head.domains],
             component_configs,
             actor_id,
             version=head.version + 1,
@@ -869,11 +871,12 @@ class WorkflowsService:
             config, target = component_configs[unit.key], versioned_tools.get(unit.key)
             return Component(
                 kind=ComponentKind.TOOL,
-                # a next version keeps its lineage's name, domains and credits
+                # a next version keeps its lineage's name and credits, and its domains unless
+                # the config replaces them
                 name=target.name if target is not None else config.name,
                 domains=[
                     ComponentDomain(domain=d)
-                    for d in ([d.domain for d in target.domains] if target is not None else (config.domains or []))
+                    for d in (config.domains or ([d.domain for d in target.domains] if target is not None else []))
                 ],
                 author_name=target.author_name if target is not None else None,
                 cwl_content=unit.cwl_content,

@@ -36,12 +36,22 @@ def _validate_domain_list(value: list[str]) -> list[str]:
 
 
 class DomainsValidatorMixin:
-    """Shared by DTOs where `domains` is required - the command DTO has its own (domains is optional there)."""
+    """Shared by DTOs where `domains` is required."""
 
     @field_validator("domains")
     @classmethod
     def validate_domains(cls, value: list[str]) -> list[str]:
         return _validate_domain_list(value)
+
+
+class OptionalDomainsValidatorMixin:
+    """Shared by DTOs where `domains` may be left out - a new version keeps its lineage's,
+    the command DTO uses them for UPDATE_DOMAIN only."""
+
+    @field_validator("domains")
+    @classmethod
+    def validate_domains(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _validate_domain_list(value)
 
 
 class EmptyDescriptionToNoneMixin:
@@ -288,7 +298,7 @@ class NameAvailabilityDto(CamelModel):
     existing: ExistingComponentDto | None
 
 
-class ComponentCommandExecuteRequestDto(EmptyDescriptionToNoneMixin, CamelModel):
+class ComponentCommandExecuteRequestDto(OptionalDomainsValidatorMixin, EmptyDescriptionToNoneMixin, CamelModel):
     command: ComponentCommandType = Field(..., description="The specific action to perform on the component")
     note: str | None = Field(default=None, description="Optional note for the command execution")
     description: str | None = Field(
@@ -314,8 +324,3 @@ class ComponentCommandExecuteRequestDto(EmptyDescriptionToNoneMixin, CamelModel)
         max_length=MAX_DEPRECATION_NOTE_LENGTH,
         description="DEPRECATE only: why the version is deprecated, shown to everyone who sees or runs it",
     )
-
-    @field_validator("domains")
-    @classmethod
-    def validate_domains(cls, value: list[str] | None) -> list[str] | None:
-        return None if value is None else _validate_domain_list(value)

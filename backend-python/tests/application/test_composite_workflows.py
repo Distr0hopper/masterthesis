@@ -1075,6 +1075,24 @@ def test_an_uploaded_new_version_keeps_the_lineage_and_versions_a_changed_tool()
     assert workflows_service.uow.commits == 1  # type: ignore[attr-defined]
 
 
+def test_an_uploaded_new_version_may_replace_the_domains_of_the_workflow_and_a_versioned_tool() -> None:
+    v1, tool_a, tool_b = uploaded_v1()
+    _, workflows_service, _ = services(v1, tool_a, tool_b)
+    configs = {
+        "a": ComponentConfig(step_id="a", new_version_of_id=tool_a.id, domains=["earth_observation"]),
+        "b": ComponentConfig(step_id="b", reuse_component_id=tool_b.id),
+    }
+
+    v2 = asyncio.run(
+        workflows_service.add_version_from_upload(
+            v1, upload_zip(a_tool=CHANGED_TOOL), "x.zip", None, configs, OWNER, domains=["other"]
+        )
+    )
+
+    assert [d.domain for d in v2.domains] == ["other"]
+    assert [d.domain for d in v2.steps[0].component.domains] == ["earth_observation"]
+
+
 def test_a_builder_workflow_takes_no_uploaded_version() -> None:
     v1, tool_a, tool_b = uploaded_v1()
     v1.workflow.draft_id = uuid.uuid4()

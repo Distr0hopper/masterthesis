@@ -54,7 +54,10 @@ class ToolTransformer:
             cwl_content=cwl_content,
             description=dto.description,
             source=parent.source,
-            domains=[ComponentDomain(domain=d.domain) for d in parent.domains],
+            domains=[
+                ComponentDomain(domain=d)
+                for d in (dto.domains if dto.domains is not None else [d.domain for d in parent.domains])
+            ],
         )
 
     @staticmethod

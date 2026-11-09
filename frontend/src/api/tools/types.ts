@@ -96,6 +96,8 @@ export interface PackageToolDto {
 /** A hand-uploaded CWL as the next version - only for tools that weren't packaged from GitHub. */
 export interface AddVersionDto {
   repoCommitSha?: string;
+  /** replaces the parent's domains - left out, the new version keeps them */
+  domains?: string[];
   description?: string | null;
   formatLabels?: FormatLabelDto[];
 }

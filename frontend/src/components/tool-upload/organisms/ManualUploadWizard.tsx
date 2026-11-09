@@ -105,6 +105,7 @@ export function ManualUploadWizard({ onSuccess, parent }: ManualUploadWizardProp
           id: parent.id,
           file,
           dto: {
+            domains: values.domains,
             description: values.description || null,
             formatLabels: toFormatLabelDtos(parsed.parameters, formatLabels),
           },
@@ -206,7 +207,6 @@ export function ManualUploadWizard({ onSuccess, parent }: ManualUploadWizardProp
           <ToolReviewStep
             title={parent ? `New version of ${parent.name}` : 'New tool'}
             nameLocked={!!parent}
-            domainsLocked={!!parent}
             nameNotice={nameNotice}
             descriptionPlaceholder="Taken from the file's doc: field - or write your own"
             previewModel={previewModel}

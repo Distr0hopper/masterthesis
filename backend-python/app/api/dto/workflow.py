@@ -13,6 +13,7 @@ from app.api.dto.component import (
     DomainsValidatorMixin,
     EmptyDescriptionToNoneMixin,
     FormatLabelDto,
+    OptionalDomainsValidatorMixin,
 )
 from app.api.dto.tool import ToolPreviewDto
 from app.api.link.model import LinkModel
@@ -71,7 +72,8 @@ class ComponentConfigDto(CamelModel):
 
     step_id: str
     reuse_component_id: uuid.UUID | None = None
-    #: the caller's tool the step's CWL becomes the next version of - keeps its name and domains
+    #: the caller's tool the step's CWL becomes the next version of - keeps its name, and
+    #: its domains unless `domains` replaces them
     new_version_of_id: uuid.UUID | None = None
     name: str | None = None
     domains: list[str] | None = Field(default=None, json_schema_extra={"items": {"enum": VALID_DOMAINS}})
@@ -83,16 +85,20 @@ class ComponentConfigDto(CamelModel):
     def validate_exactly_one_branch(self) -> "ComponentConfigDto":
         if self.reuse_component_id is not None and self.new_version_of_id is not None:
             raise ValueError(f"step '{self.step_id}': reuseComponentId cannot be combined with newVersionOfId")
-        if self.reuse_component_id is not None or self.new_version_of_id is not None:
+        if self.reuse_component_id is not None:
             if self.name or self.domains:
-                branch = "reuseComponentId" if self.reuse_component_id is not None else "newVersionOfId"
-                raise ValueError(f"step '{self.step_id}': {branch} cannot be combined with name/domains")
+                raise ValueError(f"step '{self.step_id}': reuseComponentId cannot be combined with name/domains")
             return self
-        if not self.name:
+        if self.new_version_of_id is not None:
+            if self.name:
+                raise ValueError(f"step '{self.step_id}': newVersionOfId cannot be combined with a name")
+            if self.domains is not None and not self.domains:
+                raise ValueError(f"step '{self.step_id}': domains, when given, needs at least one domain")
+        elif not self.name:
             raise ValueError(f"step '{self.step_id}': either reuseComponentId, newVersionOfId or a name is required")
-        if not self.domains:
+        elif not self.domains:
             raise ValueError(f"step '{self.step_id}': at least one domain is required to create a new component")
-        invalid = [d for d in self.domains if d not in VALID_DOMAINS]
+        invalid = [d for d in self.domains or [] if d not in VALID_DOMAINS]
         if invalid:
             raise ValueError(f"step '{self.step_id}': domains must each be one of {VALID_DOMAINS}, got: {invalid}")
         return self
@@ -110,11 +116,13 @@ class CreateWorkflowRequestDto(DomainsValidatorMixin, EmptyDescriptionToNoneMixi
     component_configs: Json[list[ComponentConfigDto]] = Field(default="[]", validate_default=True)
 
 
-class AddWorkflowVersionRequestDto(EmptyDescriptionToNoneMixin, CamelModel):
-    """An upload as the next version of a workflow - name and domains are its lineage's."""
+class AddWorkflowVersionRequestDto(OptionalDomainsValidatorMixin, EmptyDescriptionToNoneMixin, CamelModel):
+    """An upload as the next version of a workflow - the name is its lineage's."""
 
     # may be a bare .cwl file or a .zip archive - the endpoint detects which
     file: UploadFile
+    #: replaces the parent's domains - left out, the new version keeps them
+    domains: list[str] | None = Field(default=None, json_schema_extra={"items": {"enum": VALID_DOMAINS}})
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
     #: as for CreateWorkflowRequestDto - one entry per step, JSON-encoded
     component_configs: Json[list[ComponentConfigDto]] = Field(default="[]", validate_default=True)
@@ -157,6 +165,8 @@ class PreviousStepComponentDto(CamelModel):
     description_changed: bool
     #: the step may become that tool's next version - the caller's own, not from GitHub
     can_add_version: bool
+    #: that component's domains - where a next version of it starts from
+    domains: list[str]
 
 
 class WorkflowStepPreviewDto(ToolPreviewDto):

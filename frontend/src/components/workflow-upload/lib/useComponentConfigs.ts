@@ -49,7 +49,8 @@ export type NameConflicts = Record<string, NameConflict | null>;
 function fromPrevious(preview: WorkflowStepPreviewDto): Partial<ComponentConfigState> | null {
   const previous = preview.previous;
   if (!previous) return null;
-  if (previous.cwlChanged) return previous.canAddVersion ? { mode: 'version' } : null;
+  // a next version starts from its tool's domains - changeable, like on its page afterwards
+  if (previous.cwlChanged) return previous.canAddVersion ? { mode: 'version', domains: previous.domains } : null;
   if (previous.status === ComponentStatus.DEPRECATED) return null;
   return {
     mode: 'reuse',
@@ -102,6 +103,7 @@ export function toConfigDto(preview: WorkflowStepPreviewDto, config: ComponentCo
     return {
       stepId: preview.stepId,
       newVersionOfId: preview.previous!.componentId,
+      domains: config.domains,
       description: config.description.trim() || null,
       // only the labels written here - the tool's own carry over by themselves, and a
       // blank entry would clear them
@@ -180,6 +182,8 @@ export function validateConfigs(
     if (config.mode === 'version') {
       if (isNestedWorkflow(preview) || !preview.previous?.canAddVersion) {
         result[preview.stepId] = 'This step has no tool to add a version to.';
+      } else if (config.domains.length === 0) {
+        result[preview.stepId] = 'At least one domain is required.';
       }
       continue;
     }

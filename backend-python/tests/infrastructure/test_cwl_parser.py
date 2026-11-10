@@ -67,8 +67,10 @@ def test_defaults_are_stored_the_way_the_builder_reads_them() -> None:
     assert defaults == {"keep": "true", "speed": "20.5", "ids": '["a", "b"]', "unit": "m"}
 
 
-def _input(name: str, cwl_type: str, default: str | None = None) -> Parameter:
-    return Parameter(name=name, cwl_type=cwl_type, default_value=default, direction=ParameterDirection.INPUT)
+def _input(name: str, cwl_type: str, default: str | None = None, description: str | None = None) -> Parameter:
+    return Parameter(
+        name=name, cwl_type=cwl_type, default_value=default, description=description, direction=ParameterDirection.INPUT
+    )
 
 
 def test_inputs_yaml_lists_only_inputs() -> None:
@@ -96,6 +98,22 @@ def test_an_input_without_a_default_is_left_null_and_says_so() -> None:
     # no made-up 0 or false that would run silently with the wrong configuration
     assert yaml.safe_load(inputs) == {"maxspeed": None, "strict": None}
     assert "maxspeed: null  # double, no default - set a value" in inputs
+
+
+def test_an_input_left_null_carries_its_doc() -> None:
+    # a MoveApps file setting: the packager's doc says it can't be passed in
+    note = "Not supported: a file for this setting cannot be passed in, the app runs without one.\nA CSV of stops"
+    inputs = generate_inputs_yaml(
+        [_input("stops", "string?", description=note), _input("window", "int", "5", "Ignored")], "tool", 1
+    )
+    assert (
+        "# Not supported: a file for this setting cannot be passed in, the app runs without one.\n"
+        "# A CSV of stops\n"
+        "stops: null  # string?, no default\n"
+    ) in inputs
+    # an input with a default needs no explaining
+    assert "Ignored" not in inputs
+    assert yaml.safe_load(inputs) == {"stops": None, "window": 5}
 
 
 # --- comparing two CWL texts ------------------------------------------------------------

@@ -303,7 +303,8 @@ def _stringify_type(value: Any) -> str:
 def generate_inputs_yaml(parameters: list[Parameter], name: str, version: int) -> str:
     """A job file for the tool: one entry per input - outputs are cwltool's to write. A
     parameter without a default is left null and says so, rather than given a made-up
-    value (0, false, '') that would run silently with the wrong configuration."""
+    value (0, false, '') that would run silently with the wrong configuration, with its
+    doc above it - what to fill in, or, for a MoveApps file setting, that it can't be."""
     lines = [
         f"# CWL inputs for {name} v{version}",
         f"# Usage: cwltool {name}-v{version}.cwl inputs.yaml",
@@ -312,17 +313,19 @@ def generate_inputs_yaml(parameters: list[Parameter], name: str, version: int) -
         if not p.name or p.direction != ParameterDirection.INPUT:
             continue
         cwl_type = (p.cwl_type or "string").lower()
-        lines.extend(_format_input(p.name, cwl_type, p.default_value))
+        lines.extend(_format_input(p.name, cwl_type, p.default_value, p.description))
     return "\n".join(lines) + "\n"
 
 
-def _format_input(name: str, cwl_type: str, default_value: str | None) -> list[str]:
+def _format_input(name: str, cwl_type: str, default_value: str | None, description: str | None) -> list[str]:
     if cwl_type == "file":
         return [f"{name}:", "  class: File", "  path: /path/to/input"]
     if cwl_type == "directory":
         return [f"{name}:", "  class: Directory", "  location: /path/to/dir"]
     if default_value is None or default_value == "":
-        return [f"{name}: null  # {cwl_type}, no default - set a value"]
+        doc = [f"# {line}".rstrip() for line in (description or "").strip().splitlines()]
+        # the doc above says what to fill in - or, for a MoveApps file setting, that nothing can be
+        return [*doc, f"{name}: null  # {cwl_type}, no default" + ("" if doc else " - set a value")]
     return [yaml.dump({name: _typed_default(default_value, cwl_type)}, allow_unicode=True, width=120).rstrip("\n")]
 
 

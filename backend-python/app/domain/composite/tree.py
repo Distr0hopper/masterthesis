@@ -60,8 +60,10 @@ def contains_lineage(root: Component, name: str) -> bool:
 def would_create_cycle(parent: Component, child: Component) -> bool:
     """Whether running `child` as a step of `parent` would make a workflow contain itself.
 
-    Compared by lineage, not by version row: v1 of a workflow nesting its own v2 is just
-    as much a self-reference - the next version would nest the one after, forever.
+    Compared by lineage, not by version row. Rows alone would already rule out endless
+    expansion - a public version never changes - but all versions of a lineage are one
+    component: a newer version replaces an older one rather than running it. Publishing it
+    also supersedes the older one, so it would run a deprecated version of itself.
     """
     return contains_lineage(child, parent.name)
 

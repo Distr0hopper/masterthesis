@@ -25,15 +25,19 @@ from app.application.exception.workflow_exceptions import (
     LineageNameLockedError,
     MissingImportedFileError,
     PublishedWorkflowStepsLockedError,
+    StepPortsMismatchError,
     StepsEditedInBuilderError,
     UnconfiguredWorkflowStepError,
     WorkflowCycleError,
     WorkflowStepNotFoundError,
     WorkflowStepNotMatchedError,
 )
+from app.application.service.compatibility_service import CompatibilityService
 from app.application.service.components_service import ComponentsService, Ports
 from app.application.service.tools_service import ToolsService
 from app.application.unit_of_work import UnitOfWork
+from app.domain.compatibility.port import FormatLookup, Port, no_lookup
+from app.domain.compatibility.step_wiring import Wiring, format_questions, step_fit_problems
 from app.domain.composite import lifecycle
 from app.domain.composite.tree import contains_lineage, would_create_cycle
 from app.domain.models.component import Component, ComponentKind, ComponentSource, ComponentStatus
@@ -66,6 +70,7 @@ from app.infrastructure.cwl.workflow_parser import (
     match_archive_path,
     read_workflow_overview,
     resolve_run_reference,
+    step_wiring,
     strip_cwl_extension,
     walk_archive_steps,
 )
@@ -285,6 +290,18 @@ class UploadPlan:
                 active.add(self.unit_of[step.path])
         return [unit for key, unit in self.units.items() if key in active]
 
+    def wiring(self, unit_key: str) -> tuple[list[str], list[str]]:
+        """The ports the steps running the unit wire it to (step_wiring), all of them
+        together - a component reused for the unit has to have every one."""
+        inputs: list[str] = []
+        outputs: list[str] = []
+        for step in self.steps:
+            if self.unit_of.get(step.path) == unit_key:
+                wired_inputs, wired_outputs = step_wiring(step.definition)
+                inputs.extend(wired_inputs)
+                outputs.extend(wired_outputs)
+        return inputs, outputs
+
     def _reused(self, path: str, configs: dict[str, "ComponentConfig"]) -> bool:
         config = configs.get(self.unit_of.get(path, ""))
         return config is not None and config.is_reuse
@@ -309,18 +326,26 @@ class WorkflowsService:
     one transaction. upsert_from_draft is not: it runs inside the unit of work of
     WorkflowDraftService.sync_to_my_components."""
 
-    def __init__(self, uow: UnitOfWork, components_service: ComponentsService, tools_service: ToolsService):
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        components_service: ComponentsService,
+        tools_service: ToolsService,
+        compatibility_service: CompatibilityService,
+    ):
         self.uow = uow
         self.components_service = components_service
         self.tools_service = tools_service
+        self.compatibility_service = compatibility_service
 
     @staticmethod
     def get_service(
         uow: Annotated[UnitOfWork, Depends(SqlUnitOfWork.get_unit_of_work)],
         components_service: Annotated[ComponentsService, Depends(ComponentsService.get_service)],
         tools_service: Annotated[ToolsService, Depends(ToolsService.get_service)],
+        compatibility_service: Annotated[CompatibilityService, Depends(CompatibilityService.get_service)],
     ) -> "WorkflowsService":
-        return WorkflowsService(uow, components_service, tools_service)
+        return WorkflowsService(uow, components_service, tools_service, compatibility_service)
 
     async def parse_workflow_upload(
         self,
@@ -534,7 +559,12 @@ class WorkflowsService:
             if unit.file is not None:
                 run_filename = posixpath.basename(unit.file)
                 suggested_name = strip_cwl_extension(run_filename)
-                match = best_match(run_filename, [(c.id, c.name) for c in candidates[unit.kind]])
+                # a name alone is no match: reusing a component that doesn't fit how the
+                # workflow wires the step is refused (_require_fit), so it's never suggested -
+                # judged without the format service, one question per candidate would be too many
+                wiring, original = plan.wiring(unit.key), self._ports_of_cwl(unit.cwl_content)
+                fitting = [(c.id, c.name) for c in candidates[unit.kind] if not step_fit_problems(c, wiring, original)]
+                match = best_match(run_filename, fitting)
                 if match is not None:
                     matched_id, _name, score = match
                     suggested_match = self._to_component_match(by_id[matched_id], score)
@@ -647,6 +677,7 @@ class WorkflowsService:
 
     async def _validate_component_configs(
         self,
+        plan: UploadPlan,
         units: list[UploadUnit],
         configs: dict[str, ComponentConfig],
         actor_id: uuid.UUID,
@@ -654,8 +685,9 @@ class WorkflowsService:
     ) -> None:
         """Validates every unit's configuration before any Component is created.
 
-        Reuse configs need a target the actor may bind (see _require_bindable) that does not
-        already contain the uploaded workflow. Create configs get the full treatment: a
+        Reuse configs need a target the actor may bind (see _require_bindable) that fits how
+        the workflow wires the step (_require_fit) and does not already contain the uploaded
+        workflow. Create configs get the full treatment: a
         domain, a non-blank name, no duplicate name within this upload - the workflow's own
         included - and no collision with the catalogue (the user is offered the reuse branch
         instead). Only a tool can take the step's CWL as its next version.
@@ -703,6 +735,7 @@ class WorkflowsService:
                     await self.components_service.load_tree(component)
                     if contains_lineage(component, workflow_name):
                         raise WorkflowCycleError(workflow_name, component.name)
+                await self._require_fit(step_id, component, plan.wiring(unit.key), self._ports_of_cwl(unit.cwl_content))
                 continue
 
             if config.name is None or not config.name.strip():
@@ -827,7 +860,7 @@ class WorkflowsService:
         unconfigured = [unit.key for unit in units if unit.key not in component_configs]
         if unconfigured:
             raise UnconfiguredWorkflowStepError(unconfigured)
-        await self._validate_component_configs(units, component_configs, created_by_id, name)
+        await self._validate_component_configs(plan, units, component_configs, created_by_id, name)
 
         # existence already guaranteed by _validate_component_configs above
         reused: dict[str, Component] = {}
@@ -1136,13 +1169,27 @@ class WorkflowsService:
     async def update_step_component(
         self, step_id: uuid.UUID, component_id: uuid.UUID | None, actor_id: uuid.UUID
     ) -> WorkflowStep:
+        # no HTTP call inside the unit: the format service is asked first
+        lookup = await self._rebind_format_lookup(step_id, component_id)
         async with self.uow:
-            step = await self._update_step_component(step_id, component_id, actor_id)
+            step = await self._update_step_component(step_id, component_id, actor_id, lookup)
             await self.uow.commit()
         return step
 
+    async def _rebind_format_lookup(self, step_id: uuid.UUID, component_id: uuid.UUID | None) -> FormatLookup:
+        if component_id is None:
+            return no_lookup
+        step, workflow = await self.get_step_with_workflow(step_id)
+        child = await self.uow.components.find_by_id(component_id)
+        definition = self._step_definition(workflow, step.step_id)
+        if child is None or definition is None:
+            return no_lookup
+        return await self._format_lookup(
+            format_questions(child, step_wiring(definition), self._ports_of_bound(step.component))
+        )
+
     async def _update_step_component(
-        self, step_id: uuid.UUID, component_id: uuid.UUID | None, actor_id: uuid.UUID
+        self, step_id: uuid.UUID, component_id: uuid.UUID | None, actor_id: uuid.UUID, lookup: FormatLookup
     ) -> WorkflowStep:
         step, workflow = await self.get_step_with_workflow(step_id)
         self._require_steps_editable(workflow)
@@ -1157,6 +1204,14 @@ class WorkflowsService:
                 raise ComponentNotFoundError(component_id)
             self._require_bindable(child, actor_id)
             await self._require_acyclic(workflow, [child.id])
+            definition = self._step_definition(workflow, step.step_id)
+            if definition is not None:
+                # what the step ran so far is what its wiring was written for
+                problems = step_fit_problems(
+                    child, step_wiring(definition), self._ports_of_bound(step.component), lookup
+                )
+                if problems:
+                    raise StepPortsMismatchError(step.step_id, f"{child.name} v{child.version}", problems)
             lifecycle.bind_step(step, child)
         else:
             lifecycle.unbind_step(step)
@@ -1181,6 +1236,38 @@ class WorkflowsService:
         if lifecycle.is_deprecated(child):
             raise ComponentDeprecatedError(f"{child.name} v{child.version}", child.deprecation_note)
         raise ComponentNotFoundError(child.id)
+
+    @staticmethod
+    def _step_definition(workflow: Component, step_id: str) -> dict | None:
+        try:
+            return dict(extract_step_definitions(workflow.cwl_content)).get(step_id)
+        except ValueError:
+            # nothing readable to check against - the CWL was validated when it was stored
+            return None
+
+    async def _require_fit(self, step_id: str, child: Component, wiring: Wiring, original: list[Port]) -> None:
+        """The stored workflow wires the step by the ports of the CWL it came with - a
+        component that doesn't fit them would only break the workflow in the runner."""
+        lookup = await self._format_lookup(format_questions(child, wiring, original))
+        problems = step_fit_problems(child, wiring, original, lookup)
+        if problems:
+            raise StepPortsMismatchError(step_id, f"{child.name} v{child.version}", problems)
+
+    async def _format_lookup(self, questions: set) -> FormatLookup:
+        answers = await self.compatibility_service.answer_formats(questions) if questions else {}
+        return answers.get
+
+    def _ports_of_cwl(self, cwl_content: str) -> list[Port]:
+        """The ports a CWL document declares, as matching sees them - what an uploaded step was written for."""
+        ontology_url = self.components_service.ontology_url_for(cwl_content)
+        return [
+            Port(p.name, p.cwl_type, p.direction, p.format, ontology_url=ontology_url)
+            for p in self._safe_extract_parameters(cwl_content)
+        ]
+
+    @staticmethod
+    def _ports_of_bound(component: Component | None) -> list[Port] | None:
+        return None if component is None else [Port.of(component, p) for p in component.parameters]
 
     @staticmethod
     def _require_steps_editable(workflow: Component) -> None:

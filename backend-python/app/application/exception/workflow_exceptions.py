@@ -162,6 +162,14 @@ class ExtractedComponentNameCollisionError(Exception):
         super().__init__(f"A component named '{name}' already exists - rename it before creating this workflow")
 
 
+class StepPortsMismatchError(Exception):
+    """The component chosen for a step doesn't fit how the workflow wires it - the workflow
+    would be stored, but break in the runner (see step_fit_problems)."""
+
+    def __init__(self, step_id: str, component_label: str, problems: list[str]) -> None:
+        super().__init__(f"'{component_label}' cannot run step '{step_id}': {'; '.join(problems)}")
+
+
 class InlineStepNotBindableError(Exception):
     """An inline step carries its definition inside the pipeline - there is no component to bind."""
 

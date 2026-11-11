@@ -13,7 +13,8 @@ from app.application.exception.component_exceptions import PackagingServiceUnava
 from app.infrastructure.packaging.packaging_service_client import PackagingServiceClient
 from tests.api.test_workflow_archives import unresolved_runs
 from tests.conftest import SessionFactory
-from tests.db_factories import bearer, save, tool, user
+from app.domain.models.parameter import ParameterDirection
+from tests.db_factories import bearer, port, save, tool, user
 
 pytestmark = pytest.mark.anyio
 
@@ -243,7 +244,11 @@ async def test_a_workflow_archive_creates_its_nested_workflows_along(
 
 async def test_a_workflow_step_can_reuse_a_catalogue_tool(client: httpx.AsyncClient, sessions: SessionFactory) -> None:
     owner, author = user(), user()
-    existing = tool("clean-tracks", author)
+    existing = tool(
+        "clean-tracks",
+        author,
+        ports=(port("tracks", ParameterDirection.INPUT), port("cleaned", ParameterDirection.OUTPUT)),
+    )
     await save(sessions, owner, author, existing)
     content = archive({"pipeline.cwl": PIPELINE, "clean-tracks.cwl": TOOL_CWL})
 

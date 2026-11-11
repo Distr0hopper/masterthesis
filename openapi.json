@@ -2211,7 +2211,7 @@
             }
           },
           "409": {
-            "description": "The workflow's or a configured tool's name already exists",
+            "description": "The workflow's or a configured tool's name already exists, or a reused component lacks ports the workflow wires its step to",
             "content": {
               "application/json": {
                 "schema": {
@@ -2391,7 +2391,7 @@
             }
           },
           "409": {
-            "description": "The workflow is edited in the Workflow Builder, a configured tool's name already exists, or a step versions a tool packaged from GitHub",
+            "description": "The workflow is edited in the Workflow Builder, a configured tool's name already exists, a step versions a tool packaged from GitHub, or a reused component lacks ports the workflow wires its step to",
             "content": {
               "application/json": {
                 "schema": {
@@ -2490,7 +2490,7 @@
             }
           },
           "409": {
-            "description": "The workflow is public, the step runs an inline definition, the component is deprecated, or it would make the workflow contain itself",
+            "description": "The workflow is public, the step runs an inline definition, the component is deprecated, it lacks ports the workflow wires the step to, or it would make the workflow contain itself",
             "content": {
               "application/json": {
                 "schema": {

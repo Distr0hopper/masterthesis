@@ -18,6 +18,7 @@ from app.infrastructure.cwl.workflow_parser import (
     normalize_steps,
     read_workflow_overview,
     resolve_run_reference,
+    step_wiring,
     walk_archive_steps,
 )
 
@@ -254,3 +255,15 @@ def test_a_tie_keeps_the_first_candidate() -> None:
     match = best_match("filter", [(first, "Filter"), (second, "filter")])
     assert match is not None and match[0] == first
     assert match[2] >= MATCH_THRESHOLD
+
+
+def test_step_wiring_reads_the_ports_a_step_wires_in_every_form() -> None:
+    assert step_wiring({"run": "a.cwl", "in": {"inp": "data", "window": {"default": 5}}, "out": ["out"]}) == (
+        ["inp", "window"],
+        ["out"],
+    )
+    # list form, and ids written in full
+    assert step_wiring(
+        {"run": "a.cwl", "in": [{"id": "#main/a/inp", "source": "data"}], "out": [{"id": "#main/a/out"}]}
+    ) == (["inp"], ["out"])
+    assert step_wiring({"run": "a.cwl"}) == ([], [])

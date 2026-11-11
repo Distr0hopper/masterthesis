@@ -13,11 +13,12 @@ from pydantic import TypeAdapter
 from app.api.dto.component_variants import ComponentListItemDto
 from app.api.dto.tool import ToolListItemDto
 from app.api.dto.workflow import WorkflowListItemDto
+from app.api.link.workflow_step import WorkflowStepLinkBuilder
 from app.api.transformer.component_transformer import ComponentTransformer
 from app.application.commands.commands import (
     ComponentCommand,
-    ManualFormatLabel,
     ComponentCommandType,
+    ManualFormatLabel,
     WorkflowStepCommand,
     WorkflowStepCommandType,
 )
@@ -26,8 +27,8 @@ from app.application.exception.component_exceptions import (
     ComponentHasDeprecatedParentsError,
     ComponentHasLockedParentsError,
     ComponentHasPublicParentsError,
-    ComponentsWithoutDomainsError,
     ComponentNotFoundError,
+    ComponentsWithoutDomainsError,
     ComponentUsedByOthersError,
     InvalidCwlError,
     OnlyDraftsCanBeDeletedError,
@@ -36,33 +37,35 @@ from app.application.exception.component_exceptions import (
     UnpublishWindowClosedError,
 )
 from app.application.exception.workflow_exceptions import (
+    InlineStepNotBindableError,
     InvalidComponentConfigError,
     InvalidWorkflowArchiveError,
-    InlineStepNotBindableError,
+    LineageNameLockedError,
     NestedWorkflowsNotReadyError,
     PublishedWorkflowStepsLockedError,
+    StepPortsMismatchError,
     StepsEditedInBuilderError,
     UnpublishableWorkflowComponentsError,
-    LineageNameLockedError,
     WorkflowCycleError,
     WorkflowHasUnpublishedComponentsError,
     WorkflowNotReadyToPublishError,
     WorkflowRunsDeprecatedComponentsError,
 )
+from app.application.service.compatibility_service import CompatibilityService
 from app.application.service.components_service import ComponentsService
 from app.application.service.tools_service import ToolsService
 from app.application.service.workflows_service import ComponentConfig, StepBinding, WorkflowsService
+from app.domain.composite import lifecycle
+from app.domain.composite.lifecycle import IllegalStatusTransitionError
+from app.domain.composite.tree import ArchiveLayout
 from app.domain.models.component import Component, ComponentKind, ComponentSource, ComponentStatus
 from app.domain.models.component_domain import ComponentDomain
 from app.domain.models.parameter import ParameterDirection
 from app.domain.models.tool import Tool
+from app.domain.models.user import User
 from app.domain.models.workflow import Workflow
 from app.domain.models.workflow_step import StepMatchStatus, WorkflowStep
-from app.domain.composite import lifecycle
-from app.domain.composite.tree import ArchiveLayout
-from app.domain.composite.lifecycle import IllegalStatusTransitionError
-from app.api.link.workflow_step import WorkflowStepLinkBuilder
-from app.domain.models.user import User
+from app.infrastructure.cwl.cwl_parser import extract_parameters
 from tests.application.fake_unit_of_work import FakeUnitOfWork
 
 OWNER = uuid.uuid4()
@@ -254,6 +257,19 @@ def workflow(
     return component
 
 
+class FakeFormatService:
+    """Answers only the format pairs a test sets - everything else is unknown, as when the service is down."""
+
+    def __init__(self) -> None:
+        self.answers: dict[tuple[str, str], bool] = {}
+
+    async def check_compatibility(self, expected_format: str, actual_format: str, ontology_url: str) -> bool | None:
+        return self.answers.get((actual_format, expected_format))
+
+
+FORMAT_SERVICE = FakeFormatService()
+
+
 def services(*components: Component) -> tuple[ComponentsService, WorkflowsService, FakeComponentsRepository]:
     repository = FakeComponentsRepository(*components)
     uow = FakeUnitOfWork(
@@ -261,7 +277,8 @@ def services(*components: Component) -> tuple[ComponentsService, WorkflowsServic
     )
     components_service = ComponentsService(uow, None)  # type: ignore[arg-type]
     tools_service = ToolsService(uow, components_service, None)  # type: ignore[arg-type]
-    workflows_service = WorkflowsService(uow, components_service, tools_service)  # type: ignore[arg-type]
+    compatibility_service = CompatibilityService(uow, FORMAT_SERVICE)  # type: ignore[arg-type]
+    workflows_service = WorkflowsService(uow, components_service, tools_service, compatibility_service)  # type: ignore[arg-type]
     return components_service, workflows_service, repository
 
 
@@ -810,6 +827,29 @@ def test_a_step_cannot_nest_a_workflow_that_runs_its_own_workflow() -> None:
         asyncio.run(workflows_service.update_step_component(parent.steps[0].id, child.id, OWNER))
 
 
+def test_a_step_cannot_be_rebound_to_a_component_without_its_wired_ports() -> None:
+    parent = workflow("outer", tool("a"), step_status=StepMatchStatus.UNMATCHED)
+    parent.cwl_content = UPLOAD_PIPELINE
+    parent.steps[0].step_id = "a"
+    fitting, other_ports = tool("fitting"), tool("other-ports")
+    fitting.parameters = extract_parameters(UPLOAD_TOOL)
+    other_ports.parameters = extract_parameters(UPLOAD_TOOL.replace("out:", "cleaned:"))
+    _, workflows_service, _ = services(parent, fitting, other_ports)
+
+    with pytest.raises(StepPortsMismatchError, match="output 'out'"):
+        asyncio.run(workflows_service.update_step_component(parent.steps[0].id, other_ports.id, OWNER))
+    # what the step runs now is what its wiring was written for - a string can't take its File
+    texts = tool("texts")
+    texts.parameters = extract_parameters(UPLOAD_TOOL.replace("inp: File", "inp: string"))
+    asyncio.run(workflows_service.uow.components.add(texts))  # type: ignore[attr-defined]
+    parent.steps[0].component.parameters = extract_parameters(UPLOAD_TOOL)
+    with pytest.raises(StepPortsMismatchError, match="Incompatible types - File cannot feed string"):
+        asyncio.run(workflows_service.update_step_component(parent.steps[0].id, texts.id, OWNER))
+
+    step = asyncio.run(workflows_service.update_step_component(parent.steps[0].id, fitting.id, OWNER))
+    assert step.component_id == fitting.id
+
+
 def test_steps_of_a_published_workflow_are_locked() -> None:
     parent = workflow("outer", tool("a"), status=ComponentStatus.PUBLISHED)
     _, workflows_service, _ = services(parent)
@@ -975,6 +1015,98 @@ def test_an_upload_cannot_reuse_a_deprecated_version() -> None:
     assert workflows_service.uow.commits == 0  # type: ignore[attr-defined]
 
 
+def test_an_upload_cannot_reuse_a_component_without_the_ports_the_workflow_wires() -> None:
+    # same name as the archive's a.cwl, but other ports: the stored workflow would keep
+    # wiring `inp`/`out` and only break in the runner
+    other_ports = tool("a")
+    other_ports.parameters = extract_parameters(UPLOAD_TOOL.replace("inp:", "tracks:"))
+    configs = {
+        "a": ComponentConfig(step_id="a", reuse_component_id=other_ports.id),
+        "b": ComponentConfig(step_id="b", name="tool-b", domains=["general"]),
+    }
+    _, workflows_service, repository = services(other_ports)
+
+    with pytest.raises(StepPortsMismatchError, match="input 'inp'"):
+        asyncio.run(
+            workflows_service.create_from_upload(upload_zip(), "x.zip", "wf", None, ["general"], configs, OWNER)
+        )
+
+    assert list(repository.by_id) == [other_ports.id]
+    assert workflows_service.uow.commits == 0  # type: ignore[attr-defined]
+
+
+EO_SCHEMA = "https://dfg-sos.github.io/ontologies/eo-formats.owl"
+EO = "https://dfg-sos.github.io/ontologies/eo-formats#"
+FORMATTED_TOOL = f"""
+cwlVersion: v1.2
+class: CommandLineTool
+$namespaces: {{eo: "{EO}"}}
+$schemas: ["{EO_SCHEMA}"]
+baseCommand: echo
+inputs:
+  inp: {{type: File, format: "eo:StepFitGeoJSON"}}
+outputs:
+  out: File
+"""
+
+
+def test_an_upload_cannot_reuse_a_component_of_another_type_or_format() -> None:
+    # the archive's a.cwl takes StepFitGeoJSON; the format service says it can't feed StepFitGeoTIFF
+    FORMAT_SERVICE.answers[(EO + "StepFitGeoJSON", EO + "StepFitGeoTIFF")] = False
+    raster = tool("raster")
+    raster.parameters = extract_parameters(FORMATTED_TOOL.replace("StepFitGeoJSON", "StepFitGeoTIFF"))
+    raster.ontology_url = EO_SCHEMA
+    texts = tool("texts")
+    texts.parameters = extract_parameters(UPLOAD_TOOL.replace("inp: File", "inp: string"))
+    _, workflows_service, _ = services(raster, texts)
+
+    def reuse(component: Component) -> None:
+        configs = {
+            "a": ComponentConfig(step_id="a", reuse_component_id=component.id),
+            "b": ComponentConfig(step_id="b", name="tool-b", domains=["general"]),
+        }
+        asyncio.run(
+            workflows_service.create_from_upload(
+                upload_zip(a_tool=FORMATTED_TOOL), "x.zip", "wf", None, ["general"], configs, OWNER
+            )
+        )
+
+    with pytest.raises(StepPortsMismatchError, match="input 'inp': Incompatible formats"):
+        reuse(raster)
+    with pytest.raises(StepPortsMismatchError, match="input 'inp': Incompatible types - File cannot feed string"):
+        reuse(texts)
+    assert workflows_service.uow.commits == 0  # type: ignore[attr-defined]
+
+
+def test_an_upload_cannot_reuse_a_component_needing_an_input_the_step_does_not_wire() -> None:
+    needs_more = tool("needs-more")
+    needs_more.parameters = extract_parameters(UPLOAD_TOOL.replace("inp: File", "inp: File\n  threshold: double"))
+    configs = {
+        "a": ComponentConfig(step_id="a", reuse_component_id=needs_more.id),
+        "b": ComponentConfig(step_id="b", name="tool-b", domains=["general"]),
+    }
+    _, workflows_service, _ = services(needs_more)
+
+    with pytest.raises(StepPortsMismatchError, match="input 'threshold' is required"):
+        asyncio.run(
+            workflows_service.create_from_upload(upload_zip(), "x.zip", "wf", None, ["general"], configs, OWNER)
+        )
+
+
+def test_only_a_component_with_the_wired_ports_is_suggested_for_reuse() -> None:
+    fitting, other_ports = tool("a"), tool("b")
+    fitting.parameters = extract_parameters(UPLOAD_TOOL)
+    other_ports.parameters = extract_parameters(UPLOAD_TOOL.replace("out:", "cleaned:"))
+    _, workflows_service, _ = services(fitting, other_ports)
+
+    preview = asyncio.run(workflows_service.parse_workflow_upload(upload_zip(), "x.zip", None, OWNER))
+
+    suggested = {p.step_id: p.suggested_match for p in preview.component_previews}
+    assert suggested["a"] is not None and suggested["a"].component_id == fitting.id
+    # named like b.cwl, but without its output `out` - no suggestion rather than a broken one
+    assert suggested["b"] is None
+
+
 def test_a_broken_step_saves_none_of_the_tools_before_it() -> None:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as zf:
@@ -1007,6 +1139,7 @@ def uploaded_v1() -> tuple[Component, Component, Component]:
     """An uploaded workflow 'wf' v1 whose steps a and b run the owner's tools tool-a and tool-b."""
     tool_a, tool_b = tool("tool-a"), tool("tool-b")
     tool_a.cwl_content = tool_b.cwl_content = UPLOAD_TOOL
+    tool_a.parameters, tool_b.parameters = extract_parameters(UPLOAD_TOOL), extract_parameters(UPLOAD_TOOL)
     v1 = workflow("wf", tool_a, tool_b, status=ComponentStatus.PUBLISHED)
     v1.workflow.steps[0].step_id, v1.workflow.steps[1].step_id = "a", "b"
     return v1, tool_a, tool_b
@@ -1237,6 +1370,7 @@ def test_a_step_versioning_a_tool_keeps_its_hand_labels(
         )
     )
     tool_b = tool("tool-b")
+    tool_b.parameters = extract_parameters(UPLOAD_TOOL)
     v1 = workflow("wf", tool_a, tool_b, status=ComponentStatus.PUBLISHED)
     v1.workflow.steps[0].step_id, v1.workflow.steps[1].step_id = "a", "b"
     asyncio.run(repository.add_all([v1, tool_b]))
@@ -1418,6 +1552,8 @@ def test_an_upload_creates_its_nested_workflows_below_it_and_each_file_once() ->
 def test_a_nested_workflow_reusing_an_existing_one_brings_its_steps_along() -> None:
     x = tool("x")
     existing = workflow("existing-inner", x, status=ComponentStatus.PUBLISHED)
+    # the ports the root wires its step `inner` to
+    existing.parameters = extract_parameters(NESTED_INNER)
     _, workflows_service, repository = services(existing, x)
     # inner/b only runs inside the reused workflow - nothing to configure; inner/a still
     # runs at the top level, so it still needs a decision

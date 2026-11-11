@@ -339,6 +339,22 @@ def extract_step_definitions(cwl_content: str) -> list[tuple[str, dict]]:
     return normalize_steps(doc.get("steps") if isinstance(doc, dict) else None)
 
 
+def step_wiring(definition: dict) -> tuple[list[str], list[str]]:
+    """The ports of its `run:` a step wires by name: the input ids its `in:` feeds and the
+    output ids its `out:` takes. `in:`/`out:` may be idmap or list form, and an id may be
+    written in full (`#main/step/tracks`) - only its last segment names the port."""
+
+    def port_id(value: Any) -> str | None:
+        raw = value.get("id") if isinstance(value, dict) else value
+        return str(raw).lstrip("#").rpartition("/")[2] if raw is not None else None
+
+    wired_in = definition.get("in") or {}
+    entries = list(wired_in.keys()) if isinstance(wired_in, dict) else list(wired_in)
+    inputs = [i for i in (port_id(e) for e in entries) if i]
+    outputs = [o for o in (port_id(e) for e in (definition.get("out") or [])) if o]
+    return inputs, outputs
+
+
 def externalize_inline_steps(cwl_content: str, run_references: dict[str, str]) -> str:
     """Rewrites a self-contained/mixed Workflow document so each inline CommandLineTool
     step named in `run_references` (step_id -> new filename) points at that filename

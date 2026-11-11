@@ -48,6 +48,7 @@ from app.application.exception.workflow_exceptions import (
     MissingImportedFileError,
     NestedWorkflowsNotReadyError,
     PublishedWorkflowStepsLockedError,
+    StepPortsMismatchError,
     StepsEditedInBuilderError,
     UnconfiguredWorkflowStepError,
     UnpublishableWorkflowComponentsError,
@@ -167,6 +168,10 @@ async def _nested_workflows_not_ready_handler(request: Request, exc: NestedWorkf
 
 
 async def _workflow_cycle_handler(request: Request, exc: WorkflowCycleError) -> JSONResponse:
+    return JSONResponse(status_code=status.HTTP_409_CONFLICT, content=ErrorResponse(detail=str(exc)).model_dump())
+
+
+async def _step_ports_mismatch_handler(request: Request, exc: StepPortsMismatchError) -> JSONResponse:
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content=ErrorResponse(detail=str(exc)).model_dump())
 
 
@@ -300,6 +305,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ComponentKindMismatchError, _component_kind_mismatch_handler)
     app.add_exception_handler(NestedWorkflowsNotReadyError, _nested_workflows_not_ready_handler)
     app.add_exception_handler(WorkflowCycleError, _workflow_cycle_handler)
+    app.add_exception_handler(StepPortsMismatchError, _step_ports_mismatch_handler)
     app.add_exception_handler(PublishedWorkflowStepsLockedError, _published_workflow_steps_locked_handler)
     app.add_exception_handler(StepsEditedInBuilderError, _steps_edited_in_builder_handler)
     app.add_exception_handler(WorkflowStepNotFoundError, _workflow_step_not_found_handler)

@@ -82,7 +82,7 @@ class CompatibilityService:
         """The verdict for each (source, target) pair - an entry that is already a verdict (an
         unknown port, say) is passed through. For callers that have the components loaded
         and decided who may see them, like the builder's export."""
-        answers = await self._answer(self._questions_for(resolved))
+        answers = await self.answer_formats(self._questions_for(resolved))
         return [ports if isinstance(ports, PortCheck) else check_ports(*ports, answers.get) for ports in resolved]
 
     async def rank_components(
@@ -103,7 +103,7 @@ class CompatibilityService:
         """
         frames = self._frames_for(rank_against, await self._visible_components_by_id(rank_against, current_user))
         candidate_ports = {c.id: self._ports(c) for c in candidates}
-        answers = await self._answer(self._ranking_questions_for(candidate_ports.values(), frames))
+        answers = await self.answer_formats(self._ranking_questions_for(candidate_ports.values(), frames))
         ranked = sorted(
             (RankedComponent(c, match_component(candidate_ports[c.id], frames, answers.get)) for c in candidates),
             key=lambda r: rank_key(r.match, r.component.name in favorited_names, r.component.name),
@@ -166,7 +166,7 @@ class CompatibilityService:
                 questions.add(pair)
         return questions
 
-    async def _answer(self, pairs: set[FormatPair]) -> dict[FormatPair, bool]:
+    async def answer_formats(self, pairs: set[FormatPair]) -> dict[FormatPair, bool]:
         """The format service's definite answers for `pairs` - unanswerable ones are absent,
         which the rules read as unverified."""
 

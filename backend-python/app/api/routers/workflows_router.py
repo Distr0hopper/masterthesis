@@ -80,7 +80,8 @@ def _require_size(content: bytes) -> None:
         status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse, "description": "Missing or invalid credentials"},
         status.HTTP_409_CONFLICT: {
             "model": ErrorResponse,
-            "description": "The workflow's or a configured tool's name already exists",
+            "description": "The workflow's or a configured tool's name already exists, or a reused component "
+            "lacks ports the workflow wires its step to",
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse, "description": "Request validation failed"},
     },
@@ -171,7 +172,8 @@ async def parse_workflow(
         status.HTTP_409_CONFLICT: {
             "model": ErrorResponse,
             "description": "The workflow is edited in the Workflow Builder, a configured tool's name already "
-            "exists, or a step versions a tool packaged from GitHub",
+            "exists, a step versions a tool packaged from GitHub, or a reused component lacks ports the "
+            "workflow wires its step to",
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse, "description": "Request validation failed"},
     },
@@ -218,7 +220,8 @@ async def add_version(
         status.HTTP_409_CONFLICT: {
             "model": ErrorResponse,
             "description": "The workflow is public, the step runs an inline definition, the component "
-            "is deprecated, or it would make the workflow contain itself",
+            "is deprecated, it lacks ports the workflow wires the step to, or it would make the workflow "
+            "contain itself",
         },
     },
 )

@@ -26,10 +26,9 @@ class TestCwlTypes:
         assert cwl_types_compatible("File?", "File")
         assert cwl_types_compatible("File", "File?")
 
-    def test_array_feeds_single_file_scatter_case(self) -> None:
-        assert cwl_types_compatible("File[]", "File")
-
-    def test_single_file_does_not_feed_array(self) -> None:
+    def test_a_list_and_a_single_file_do_not_fit_either_way(self) -> None:
+        # File[] -> File would need a scatter the exported workflow doesn't have
+        assert not cwl_types_compatible("File[]", "File")
         assert not cwl_types_compatible("File", "File[]")
 
     def test_different_types_do_not_fit(self) -> None:

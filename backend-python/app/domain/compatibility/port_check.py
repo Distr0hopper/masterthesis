@@ -68,12 +68,9 @@ def _normalize_cwl_type(cwl_type: str) -> str:
 
 
 def cwl_types_compatible(output_type: str, input_type: str) -> bool:
-    out, inp = _normalize_cwl_type(output_type), _normalize_cwl_type(input_type)
-    if out == inp:
-        return True
-    # file[] -> file: a scatter step would fan the array out over repeated invocations.
-    # TODO: counted as compatible for now; proper scatter handling is its own task.
-    return out == "file[]" and inp == "file"
+    """Only the same type fits, optional or not. File[] -> File would need a scatter step
+    fanning the list out, and the exported workflow has none - a runner would reject it."""
+    return _normalize_cwl_type(output_type) == _normalize_cwl_type(input_type)
 
 
 def structurally_compatible(source: Port, target: Port) -> bool:
@@ -104,7 +101,7 @@ def format_pair_for(source: Port, target: Port) -> FormatPair | None:
 def check_ports(source: Port, target: Port, lookup: FormatLookup = no_lookup) -> PortCheck:
     """Whether one concrete output port may feed one concrete input port, in order:
 
-    1. the cwlTypes must fit (File -> File, File[] -> File, ...) - otherwise incompatible
+    1. the cwlTypes must be the same (File -> File, File[] -> File[]) - otherwise incompatible
     2. a port without a format can't be checked - unverified. Not "compatible": an untyped
        File input (e.g. one expecting .rds, which no ontology covers) does not accept anything
     3. a format outside any known ontology (no $schemas), or formats from two different

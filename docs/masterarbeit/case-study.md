@@ -78,7 +78,7 @@ Die Domänengrenze liegt an der Kante `write-shapefile → MaxLineLength`. Genau
     sos:expectedGeometryType: "LineString"
     outputBinding: {glob: "artifacts/*_lines.gpkg"}
   ```
-- Würde man stattdessen `artifacts` (File[]) an einen File-Eingang hängen, wäre das nach `port_check.py` erlaubt, weil es als Scatter gilt. Das wäre aber fachlich falsch, weil dann auch die Punkte-ZIP verarbeitet würde.
+- `artifacts` (File[]) an einen File-Eingang zu hängen, lehnt `port_check.py` ab: File[] → File gilt als incompatible, weil der Export kein `scatter` erzeugt und ein Runner den Workflow ablehnen würde. Bis zum 12.11. galt die Verbindung als kompatibel (als Scatter gedacht). Fachlich wäre sie ohnehin falsch gewesen, weil dann auch die Punkte-ZIP verarbeitet würde.
 - **Optionen:** (a) die generierte CWL von Hand ergänzen und als Tool hochladen, (b) ein Override im Packager („zusätzliche Outputs“ pro Repo), (c) ein `ExpressionTool`, das die Datei per Namen aus `artifacts` herausgreift. Für die Arbeit spricht viel für (a), weil man daran gut zeigen kann, wo automatisches Packaging an seine Grenze kommt: Die Semantik der Artefakte steht nirgends maschinenlesbar.
 - **Entscheidung: (a), als eigenes Tool mit manuellem Upload.** Die ergänzte CWL wird nicht als neue Version von `write-shapefile` hochgeladen, sondern als eigene Lineage (z. B. `write-shapefile-lines`, Quelle `MANUAL_UPLOAD`). Grund dafür sind zwei Regeln des Backends:
   - Eine paketierte Lineage nimmt keinen Upload an. Ihre Versionen kommen nur aus dem GitHub-Repo (`ToolsService.add_uploaded_version` → `PackagedToolCannotTakeUploadError`).

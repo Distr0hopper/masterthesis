@@ -65,7 +65,7 @@ The steps run top to bottom, and the first one that applies decides. Only step 5
 
 ```mermaid
 flowchart TD
-    start(["Output port feeds input port"]) --> s1{"1 · Do the File types fit?<br/>File to File, File[] to File"}
+    start(["Output port feeds input port"]) --> s1{"1 · Do the File types fit?<br/>File to File, File[] to File[]"}
     s1 -- no --> inc1["incompatible<br/>types don't fit"]
     s1 -- yes --> s2{"2 · Do both ports<br/>declare a format?"}
     s2 -- no --> unv1["unverified<br/>missing format"]

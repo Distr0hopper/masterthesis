@@ -13,6 +13,8 @@ from typing import Any
 
 import yaml
 
+from app.infrastructure.format_service.ontology import resolve_ontology_url
+
 CWL_VERSION = "v1.2"
 
 # CWL scalars that must not be emitted as YAML strings, or cwltool rejects the type
@@ -42,6 +44,10 @@ class PortSpec:
     config_types: dict[str, Any] = field(default_factory=dict)
     #: parameter name -> the component's own default for that knob, if it declares one
     config_defaults: dict[str, Any] = field(default_factory=dict)
+    #: parameter name -> the full format IRI of a File port (input or output), if it has one
+    formats: dict[str, str] = field(default_factory=dict)
+    #: the ontology those formats belong to (Component.ontology_url)
+    ontology_url: str | None = None
 
 
 #: CWL types a workflow can redeclare without the component's SchemaDefRequirement / $import
@@ -253,6 +259,8 @@ def build_workflow_document(
 
     workflow_inputs: dict[str, Any] = {}
     steps: dict[str, Any] = {}
+    #: (the workflow port's definition, the component it exposes, its port there)
+    exposed: list[tuple[dict[str, Any], PortSpec, str]] = []
 
     for node in ordered_nodes:
         spec = ports[node["data"]["componentId"]]
@@ -268,6 +276,7 @@ def build_workflow_document(
                 # nothing feeds this port, so it becomes an input of the whole workflow
                 input_id = _workflow_input_id(step_id, port_name)
                 workflow_inputs[input_id] = {"type": cwl_type}
+                exposed.append((workflow_inputs[input_id], spec, port_name))
                 step_in[port_name] = input_id
 
         # every knob becomes a workflow input too, so it can be changed in the job file
@@ -315,15 +324,38 @@ def build_workflow_document(
                 "type": cwl_type,
                 "outputSource": f"{step_id}/{port_name}",
             }
+            exposed.append((workflow_outputs[f"{step_id}__{port_name}"], spec, port_name))
 
     document: dict[str, Any] = {
         "cwlVersion": CWL_VERSION,
         "class": "Workflow",
         "label": workflow_name,
     }
+    ontology_url = _carry_formats(exposed)
+    if ontology_url is not None:
+        document["$schemas"] = [ontology_url]
     if has_subworkflows:
         document["requirements"] = [{"class": "SubworkflowFeatureRequirement"}]
     return {**document, "inputs": workflow_inputs, "outputs": workflow_outputs, "steps": steps}
+
+
+def _carry_formats(exposed: list[tuple[dict[str, Any], PortSpec, str]]) -> str | None:
+    """Gives each workflow port the format of the component port it exposes, so a workflow
+    nesting this one can check its connections like a tool's. A component has one
+    ontology, so only formats of one are carried - the one resolve_ontology_url picks from
+    theirs (the EO formats wherever they occur); a port of another stays without one, which
+    the check reads as unverified, not as a misfit. Returns that ontology for `$schemas`."""
+    formatted: list[tuple[dict[str, Any], str, str]] = []
+    for definition, spec, port_name in exposed:
+        if port_name in spec.formats and spec.ontology_url is not None:
+            formatted.append((definition, spec.formats[port_name], spec.ontology_url))
+    ontology_url = resolve_ontology_url([url for _, _, url in formatted])
+    if ontology_url is None:
+        return None
+    for definition, format_iri, url in formatted:
+        if resolve_ontology_url([url]) == ontology_url:
+            definition["format"] = format_iri
+    return ontology_url
 
 
 def generate_workflow_inputs_yaml(workflow_name: str, workflow_doc: dict[str, Any]) -> str:

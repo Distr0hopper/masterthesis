@@ -16,7 +16,7 @@ from app.domain.models.parameter import ParameterDirection
 from app.domain.models.workflow_draft import WorkflowDraft
 from tests.api.test_workflow_archives import unresolved_runs
 from tests.conftest import SessionFactory
-from tests.db_factories import bearer, port, save, tool, user, workflow
+from tests.db_factories import EO, EO_FORMAT, bearer, port, save, tool, user, workflow
 
 pytestmark = pytest.mark.anyio
 
@@ -166,6 +166,41 @@ async def test_a_canvas_running_a_workflow_exports_its_whole_tree(
         ("read-tracks", "tool"),
         ("inner", "workflow"),
     ]
+
+
+async def test_a_synced_workflow_carries_the_formats_of_the_ports_it_exposes(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    source = tool(
+        "read-tracks",
+        owner,
+        ports=(port("raw", ParameterDirection.INPUT, "GeoJSON"), port("out", ParameterDirection.OUTPUT, "GeoJSON")),
+    )
+    sink = tool(
+        "clean-tracks",
+        owner,
+        ports=(
+            port("in", ParameterDirection.INPUT, "GeoJSON"),
+            port("cleaned", ParameterDirection.OUTPUT, "GeoPackage"),
+        ),
+    )
+    draft = WorkflowDraft(name="Track pipeline", canvas_state=canvas(source, sink), created_by_id=owner.id)
+    await save(sessions, owner, source, sink, draft)
+
+    exported = await client.get(f"/workflow-drafts/{draft.id}/export", headers=bearer(owner))
+    pipeline = yaml.safe_load(zipfile.ZipFile(io.BytesIO(exported.content)).read("track-pipeline.cwl"))
+    assert pipeline["$schemas"] == [EO]
+    assert pipeline["inputs"]["step_read_tracks__raw"]["format"] == EO_FORMAT + "GeoJSON"
+    assert pipeline["outputs"]["step_clean_tracks__cleaned"]["format"] == EO_FORMAT + "GeoPackage"
+
+    # stored, its ports have them - so a workflow nesting it checks against them like against a tool
+    synced = await client.post(f"/workflow-drafts/{draft.id}/sync", headers=bearer(owner))
+    saved = (await client.get(f"/components/{synced.json()['workflowId']}", headers=bearer(owner))).json()
+    assert {(p["name"], p["format"], p["ontologyUrl"]) for p in saved["parameters"]} == {
+        ("step_read_tracks__raw", EO_FORMAT + "GeoJSON", EO),
+        ("step_clean_tracks__cleaned", EO_FORMAT + "GeoPackage", EO),
+    }
 
 
 @pytest.mark.parametrize(

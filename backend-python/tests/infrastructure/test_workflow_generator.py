@@ -167,3 +167,38 @@ def test_a_hand_written_workflows_inputs_are_listed_without_step_headings() -> N
     assert "# step_filter" in text
     assert "# maxspeed (double?)" in text
     assert "#  of " not in text and "# maxspeed\n" not in text
+
+
+EO = "https://dfg-sos.github.io/ontologies/eo-formats.owl"
+EO_FORMAT = "https://dfg-sos.github.io/ontologies/eo-formats#"
+OTHER = "https://example.org/formats.owl"
+
+
+def test_workflow_ports_carry_the_formats_of_one_ontology() -> None:
+    read = PortSpec(
+        name="Read",
+        file_inputs={"input_rds": "File"},
+        outputs={"output_rds": "File"},
+        formats={"input_rds": EO_FORMAT + "GeoJSON", "output_rds": EO_FORMAT + "GeoJSON"},
+        ontology_url=EO,
+    )
+    # a component of another ontology: its format can't be stored under EO, so it is left out
+    other = PortSpec(
+        name="Other",
+        file_inputs={"input_rds": "File"},
+        outputs={"output_rds": "File"},
+        formats={"input_rds": "https://example.org/formats#Csv"},
+        ontology_url=OTHER,
+    )
+    doc = build_workflow_document("Both", [node("a", "read"), node("b", "other")], [], {"read": read, "other": other})
+
+    assert doc["$schemas"] == [EO]
+    assert doc["inputs"]["step_read__input_rds"]["format"] == EO_FORMAT + "GeoJSON"
+    assert doc["outputs"]["step_read__output_rds"]["format"] == EO_FORMAT + "GeoJSON"
+    assert "format" not in doc["inputs"]["step_other__input_rds"]
+
+
+def test_a_workflow_of_unformatted_ports_names_no_ontology() -> None:
+    doc = build_workflow_document("Thin", [node("a", "thin")], [], {"thin": THIN})
+    assert "$schemas" not in doc
+    assert "format" not in doc["inputs"]["step_thin_data__input_rds"]

@@ -209,10 +209,12 @@ class WorkflowDraftService:
     @staticmethod
     def _to_port_spec(component: Component) -> PortSpec:
         # uniform over the composite: a nested workflow exposes its ports exactly like a tool
-        spec = PortSpec(name=component.name)
+        spec = PortSpec(name=component.name, ontology_url=component.ontology_url)
         declarations = extract_input_declarations(component.cwl_content)
         output_types = extract_output_types(component.cwl_content)
         for parameter in component.parameters:
+            if parameter.format and _is_file_type(parameter.cwl_type):
+                spec.formats[parameter.name] = parameter.format
             if parameter.direction == ParameterDirection.OUTPUT:
                 spec.outputs[parameter.name] = output_types.get(parameter.name) or parameter.cwl_type
             elif _is_file_type(parameter.cwl_type):

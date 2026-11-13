@@ -175,8 +175,13 @@ class WorkflowDraftService:
     async def missing_component_ids(self, draft: WorkflowDraft) -> list[str]:
         """The componentIds on the draft's canvas that no longer resolve - lets the builder
         flag deleted components as soon as a draft is opened, not only on export."""
-        _found, missing = await self._resolve_components(draft, canvas_component_ids(draft.canvas_state))
+        _found, missing = await self.canvas_components(draft)
         return missing
+
+    async def canvas_components(self, draft: WorkflowDraft) -> tuple[dict[str, Component], list[str]]:
+        """({component_id: Component}, [unresolvable ids]) for the components on the draft's
+        canvas - what opening it shows: the current ports of each, and which are gone."""
+        return await self._resolve_components(draft, canvas_component_ids(draft.canvas_state))
 
     async def _resolve_components(
         self, draft: WorkflowDraft, component_ids: list[str]

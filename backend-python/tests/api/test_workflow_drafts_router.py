@@ -40,6 +40,23 @@ async def test_the_owner_opens_updates_and_deletes_their_canvas(
     assert (await client.get(path, headers=bearer(owner))).status_code == 404
 
 
+async def test_an_opened_canvas_carries_the_current_ports_of_its_components(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner, stranger = user(), user()
+    source, sink = pipeline_tools(owner)
+    # someone else's draft on a client-written canvas resolves to nothing - its ports stay private
+    foreign = tool("foreign-draft", stranger, ComponentStatus.DRAFT, ports=(port("in", ParameterDirection.INPUT),))
+    draft = WorkflowDraft(name="canvas", canvas_state=canvas(source, sink, foreign), created_by_id=owner.id)
+    await save(sessions, owner, stranger, source, sink, foreign, draft)
+
+    opened = (await client.get(f"/workflow-drafts/{draft.id}", headers=bearer(owner))).json()
+
+    ports = {cid: sorted(p["name"] for p in parameters) for cid, parameters in opened["componentParameters"].items()}
+    assert ports == {str(source.id): ["out"], str(sink.id): ["cleaned", "in"]}
+    assert opened["missingComponentIds"] == [str(foreign.id)]
+
+
 async def test_someone_elses_canvas_is_404_on_every_route(client: httpx.AsyncClient, sessions: SessionFactory) -> None:
     owner, stranger = user(), user()
     draft = WorkflowDraft(name="canvas", canvas_state=CANVAS, created_by_id=owner.id)

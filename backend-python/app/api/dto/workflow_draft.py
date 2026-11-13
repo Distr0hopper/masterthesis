@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import Field
 
 from app.api.dto.base import CamelModel
+from app.api.dto.component import ParameterDto
 from app.domain.canvas.validation import CanvasProblemType
 from app.domain.models.component import ComponentStatus
 
@@ -48,6 +49,10 @@ class WorkflowDraftDetailDto(CamelModel):
     # componentIds on the canvas whose component has since been deleted - the builder
     # flags those nodes on open instead of failing later on connect/save/export
     missing_component_ids: list[str] = []
+    #: {componentId: its ports now} for every component on the canvas the caller may read.
+    #: canvas_state holds a copy from when each node was dropped, and a never-published
+    #: workflow changes its ports in place on every sync - the builder takes these instead
+    component_parameters: dict[str, list[ParameterDto]] = {}
 
 
 class WorkflowDraftWriteRequestDto(CamelModel):

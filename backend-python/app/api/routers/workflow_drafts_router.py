@@ -42,13 +42,16 @@ async def _readable_draft(draft_id: uuid.UUID, user: User, service: WorkflowDraf
 
 async def _to_detail(draft: WorkflowDraft, service: WorkflowDraftService) -> WorkflowDraftDetailDto:
     """Every response that replaces the client's cached draft carries what the canvas is
-    linked to and which of its components are gone - the builder reads both off it."""
+    linked to, which of its components are gone, and the current ports of the others -
+    the builder reads all three off it."""
     linked = await service.linked_workflows({draft.id})
+    components, missing = await service.canvas_components(draft)
     return WorkflowDraftTransformer.to_detail(
         draft,
         linked.get(draft.id),
-        missing_component_ids=await service.missing_component_ids(draft),
+        missing_component_ids=missing,
         locked_names=await service.locked_names(linked.values()),
+        components=components,
     )
 
 

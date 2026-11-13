@@ -12,8 +12,10 @@ import { WorkflowInspector } from '@/components/workflow-builder/WorkflowInspect
 import { WorkflowSidebar } from '@/components/workflow-builder/WorkflowSidebar';
 import { WorkflowTopBar } from '@/components/workflow-builder/WorkflowTopBar';
 import { BuilderNeedsDesktop } from '@/components/workflow-builder/BuilderNeedsDesktop';
+import { toParameterDisplayModel } from '@/api/components';
 import {
   checkConnection,
+  compatibilityKeys,
   connectionKey,
   useConnectionChecks,
   type ConnectionCheckDto,
@@ -23,6 +25,7 @@ import {
   DEFAULT_WORKFLOW_NAME,
   canvasFingerprint,
   parseCanvasState,
+  refreshPorts,
   serializeCanvasState,
 } from '@/components/workflow-builder/lib/canvasState';
 import { downloadBlob } from '@/lib/download';
@@ -61,6 +64,7 @@ function WorkflowBuilder() {
   const [nodes, setNodes, onNodesChange] = useNodesState<ComponentFlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
+  const queryClient = useQueryClient();
   const { data: draft, isLoading, isFetching, isError } = useWorkflowDraft(draftId, !isNew);
   const { mutateAsync: createDraft, isPending: isCreating } = useCreateDraft();
   const { mutateAsync: updateDraft, isPending: isUpdating } = useUpdateDraft(draftId);
@@ -110,12 +114,28 @@ function WorkflowBuilder() {
       return;
     }
 
-    setSavedFingerprint(canvasFingerprint(draft.name, parsed.nodes, parsed.edges));
-    setNodes(parsed.nodes);
-    setEdges(parsed.edges);
+    // the ports as the components have them now, and verdicts asked anew: a workflow nested
+    // here may have been synced with other ports since this canvas was last open
+    const current = Object.fromEntries(
+      Object.entries(draft.componentParameters).map(([id, parameters]) => [
+        id,
+        parameters.map(toParameterDisplayModel),
+      ]),
+    );
+    const refreshed = refreshPorts(parsed, current);
+    queryClient.removeQueries({ queryKey: compatibilityKeys.all });
+
+    // what was saved, so opening alone asks nothing on leaving - the fresh ports go into
+    // the draft with the next save
+    setSavedFingerprint(canvasFingerprint(draft.name, refreshed.nodes, refreshed.edges));
+    setNodes(refreshed.nodes);
+    setEdges(refreshed.edges);
     setMissingComponentIds(new Set(draft.missingComponentIds));
-    setRestoreReport({ unreadable: false, dropped: parsed.droppedNodeCount > 0 || parsed.droppedEdgeCount > 0 });
-  }, [draft, isFetching, restoredDraftId, setNodes, setEdges]);
+    setRestoreReport({
+      unreadable: false,
+      dropped: parsed.droppedNodeCount > 0 || parsed.droppedEdgeCount > 0 || refreshed.droppedEdgeCount > 0,
+    });
+  }, [draft, isFetching, restoredDraftId, setNodes, setEdges, queryClient]);
 
   // the nodes as rendered: deleted components flagged for ComponentNode. Derived rather
   // than stored (like checkedEdges), so the flag never ends up in a saved draft; only the
@@ -145,8 +165,6 @@ function WorkflowBuilder() {
     .reverse()
     .join(',');
   const rankAgainst = useMemo(() => (rankAgainstKey ? rankAgainstKey.split(',') : []), [rankAgainstKey]);
-
-  const queryClient = useQueryClient();
 
   /** The edge as the backend addresses it - null when a node or port is gone from the canvas. */
   const toConnectionDto = useCallback(

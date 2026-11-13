@@ -6,6 +6,7 @@ from app.api.dto.workflow_draft import (
     WorkflowDraftDetailDto,
     WorkflowDraftListItemDto,
 )
+from app.api.transformer.parameter_transformer import ParameterTransformer
 from app.domain.canvas.validation import CanvasProblem
 from app.domain.models.component import Component, ComponentStatus
 from app.domain.models.workflow_draft import WorkflowDraft
@@ -53,6 +54,7 @@ class WorkflowDraftTransformer:
         linked_workflow: Component | None = None,
         missing_component_ids: list[str] | None = None,
         locked_names: set[str] | None = None,
+        components: dict[str, Component] | None = None,
     ) -> WorkflowDraftDetailDto:
         return WorkflowDraftDetailDto(
             id=draft.id,
@@ -63,6 +65,12 @@ class WorkflowDraftTransformer:
             created_at=draft.created_at,
             linked_workflow=WorkflowDraftTransformer.to_linked_workflow(linked_workflow, locked_names or set()),
             missing_component_ids=missing_component_ids or [],
+            component_parameters={
+                component_id: [
+                    ParameterTransformer.to_parameter(p, component.ontology_url) for p in component.parameters
+                ]
+                for component_id, component in (components or {}).items()
+            },
         )
 
     @staticmethod

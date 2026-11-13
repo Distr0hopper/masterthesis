@@ -1,4 +1,4 @@
-import type { ComponentStatus } from '@/api/components';
+import type { ComponentStatus, ParameterDto } from '@/api/components';
 
 /** The newest version Save synced into My Components - the next Save works on it. */
 export interface LinkedWorkflowDto {
@@ -27,6 +27,12 @@ export interface WorkflowDraftDetailDto {
   linkedWorkflow: LinkedWorkflowDto | null;
   /** componentIds on the canvas whose component has since been deleted */
   missingComponentIds: string[];
+  /**
+   * The current ports of every other component on the canvas, by componentId. A node keeps a
+   * copy from when it was dropped, and a never-published workflow changes its ports in place
+   * on every sync - opening a draft takes these instead (see refreshPorts).
+   */
+  componentParameters: Record<string, ParameterDto[]>;
 }
 
 export interface WriteWorkflowDraftDto {

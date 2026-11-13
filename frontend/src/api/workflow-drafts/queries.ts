@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth.store';
 import { componentKeys } from '@/api/components/queries';
+import { compatibilityKeys } from '@/api/compatibility/queries';
 import { workflowDraftsService } from './service';
 import type { WorkflowDraftDetailDto, WriteWorkflowDraftDto } from './types';
 
@@ -97,6 +98,10 @@ export const useSyncDraftToMyComponents = () => {
       );
       queryClient.invalidateQueries({ queryKey: draftKeys.lists() });
       queryClient.invalidateQueries({ queryKey: componentKeys.all });
+      // a never-published workflow changes its ports in place - a verdict about one of its
+      // ports may be stale now. Removed, not invalidated: the canvas reads cached verdicts
+      // directly, and a stale-marked one would still be read
+      queryClient.removeQueries({ queryKey: compatibilityKeys.all });
     },
   });
 };

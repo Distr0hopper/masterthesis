@@ -6487,6 +6487,17 @@
             "type": "array",
             "title": "Missingcomponentids",
             "default": []
+          },
+          "componentParameters": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ParameterDto"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Componentparameters",
+            "default": {}
           }
         },
         "type": "object",

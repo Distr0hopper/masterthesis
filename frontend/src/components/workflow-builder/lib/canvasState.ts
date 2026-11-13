@@ -1,4 +1,5 @@
 import type { Edge } from '@xyflow/react';
+import { ParameterDirection, type ParameterDisplayModel } from '@/api/components';
 import { COMPONENT_EDGE_TYPE } from '../types';
 import type { ComponentFlowNode } from '../types';
 
@@ -100,6 +101,32 @@ export function canvasFingerprint(name: string, nodes: ComponentFlowNode[], edge
       targetHandle,
     })),
   });
+}
+
+/**
+ * The canvas with every node's ports as its component has them now, not as they were when
+ * the node was dropped: a never-published workflow changes its ports in place on every
+ * sync. A node whose component isn't in `current` (deleted - flagged separately) keeps its
+ * copy. An edge whose port is gone is dropped and counted, like one of a malformed canvas -
+ * drawn, it would show a connection the backend refuses on save. Pure, like the parser.
+ */
+export function refreshPorts(
+  canvas: CanvasState,
+  current: Record<string, ParameterDisplayModel[]>,
+): CanvasState & { droppedEdgeCount: number } {
+  const nodes = canvas.nodes.map((node) => {
+    const parameters = current[node.data.componentId];
+    return parameters ? { ...node, data: { ...node.data, parameters } } : node;
+  });
+  const ports = new Map(nodes.map((node) => [node.id, node.data.parameters]));
+  const has = (nodeId: string, name: string | null | undefined, direction: ParameterDirection) =>
+    (ports.get(nodeId) ?? []).some((p) => p.name === name && p.direction === direction);
+  const edges = canvas.edges.filter(
+    (edge) =>
+      has(edge.source, edge.sourceHandle, ParameterDirection.OUTPUT) &&
+      has(edge.target, edge.targetHandle, ParameterDirection.INPUT),
+  );
+  return { nodes, edges, droppedEdgeCount: canvas.edges.length - edges.length };
 }
 
 /**

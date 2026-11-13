@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canvasFingerprint, parseCanvasState, serializeCanvasState } from './canvasState';
+import type { Edge } from '@xyflow/react';
+import { ParameterDirection, type ParameterDisplayModel } from '@/api/components';
+import { canvasFingerprint, parseCanvasState, refreshPorts, serializeCanvasState } from './canvasState';
 import { COMPONENT_EDGE_TYPE } from '../types';
 import type { ComponentFlowNode } from '../types';
 
@@ -235,5 +237,49 @@ describe('what counts as an unsaved change', () => {
     expect(canvasFingerprint('pipeline', [flowNode(configured)], [edge('e', 'a', 'a')])).not.toBe(saved());
     expect(canvasFingerprint('pipeline', [flowNode(node('a'))], [])).not.toBe(saved());
     expect(canvasFingerprint('renamed', [flowNode(node('a'))], [edge('e', 'a', 'a')])).not.toBe(saved());
+  });
+});
+
+describe('refreshPorts - a node shows its component as it is now', () => {
+  const port = (name: string, direction: ParameterDirection): ParameterDisplayModel => ({
+    id: `${direction}:${name}`,
+    name,
+    cwlType: 'File',
+    defaultValue: null,
+    description: null,
+    format: null,
+    formatLabel: null,
+    ontologyUrl: null,
+    formatLabelSource: null,
+    acceptsManualFormatLabel: true,
+    direction,
+    directionDisplay: direction,
+  });
+  const withPorts = (id: string, componentId: string, parameters: ParameterDisplayModel[]) =>
+    ({ ...node(id), data: { ...node(id).data, componentId, parameters } }) as ComponentFlowNode;
+  const OUT = port('output_rds', ParameterDirection.OUTPUT);
+  const IN = port('input_rds', ParameterDirection.INPUT);
+
+  it('takes the current ports, keeping the copy of a component that is gone', () => {
+    const stale = { nodes: [withPorts('a', 'nested', [OUT]), withPorts('b', 'deleted', [IN])], edges: [] };
+    const fresh = port('lines_gpkg', ParameterDirection.OUTPUT);
+
+    const { nodes } = refreshPorts(stale, { nested: [OUT, fresh] });
+
+    expect(nodes[0].data.parameters).toEqual([OUT, fresh]);
+    expect(nodes[1].data.parameters).toEqual([IN]);
+  });
+
+  it('drops an edge whose port is gone, and counts it', () => {
+    const canvasState = {
+      nodes: [withPorts('a', 'nested', [OUT]), withPorts('b', 'tool', [IN])],
+      edges: [edge('a-b', 'a', 'b') as Edge],
+    };
+
+    expect(refreshPorts(canvasState, { nested: [OUT], tool: [IN] })).toMatchObject({ droppedEdgeCount: 0 });
+    // the nested workflow was synced without that output since
+    const refreshed = refreshPorts(canvasState, { nested: [port('result', ParameterDirection.OUTPUT)], tool: [IN] });
+    expect(refreshed.edges).toEqual([]);
+    expect(refreshed.droppedEdgeCount).toBe(1);
   });
 });

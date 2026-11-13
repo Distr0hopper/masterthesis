@@ -6,7 +6,7 @@ import { ComponentPaletteCard } from './ComponentPaletteCard.tsx';
 import { WorkflowSidebarFilters } from './WorkflowSidebarFilters.tsx';
 
 interface WorkflowSidebarProps {
-  /** the component of every canvas node, most recently added first - the backend ranks against these */
+  /** the canvas nodes' components, the selected one first, then most recently added first (rankAgainstOrder) - the backend ranks against these */
   rankAgainst: string[];
   /**
    * the workflow this canvas saves as, once it has been saved - the palette then leaves out

@@ -10,7 +10,8 @@ NO_DATA_INPUTS_SCORE = -1
 
 @dataclass(frozen=True)
 class OutputFrame:
-    """One canvas node's data outputs. Frames are ordered most-recently-added first."""
+    """One canvas node's data outputs. Frames come in `rankAgainst` order - the selected
+    node's first, then the others most recently added first."""
 
     component_id: uuid.UUID
     component_name: str
@@ -27,7 +28,7 @@ class Match:
 
 
 def match_component(candidate: list[Port], frames: list[OutputFrame], lookup: FormatLookup = no_lookup) -> Match:
-    """Rank one candidate against the canvas. Higher is better; the most recent frame that
+    """Rank one candidate against the canvas. Higher is better; the first frame that
     matches wins. Within a frame a format-checked match outranks an unverified one, so the
     top frame scores `2 * len(frames)` (verified) or one less, and the oldest 2 or 1."""
     # nothing on the canvas yet -> everything ranks equally, the list stays alphabetical

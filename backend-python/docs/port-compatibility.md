@@ -37,7 +37,7 @@ sequenceDiagram
     S->>R: format_pair_for(source, target)
     R-->>S: FormatPair(GeoTIFF to Raster, EO formats) or None
     Note over S: _questions_for - the set of distinct questions
-    loop _answer - each distinct question, one at a time
+    loop answer_formats - each distinct question, one at a time
         alt answer in _cache
             S->>S: _check returns the cached true / false
         else not cached
@@ -92,15 +92,15 @@ Ontology URLs are normalized when a component is saved (`infrastructure/format_s
 
 ## Ranking the palette
 
-`GET /components?rankAgainst=<id>&rankAgainst=<id>…` reuses the same pieces. Every canvas node becomes an **output frame**, newest first, and every candidate component is scored against the frames. All candidates are ranked **before** paging, so a good match on a later page still comes first.
+`GET /components?rankAgainst=<id>&rankAgainst=<id>…` reuses the same pieces. Every canvas node becomes an **output frame**, in the order the builder sends them: the **selected node first**, then the others newest first. Every candidate component is scored against the frames, and the first frame it fits decides its score - so selecting a node is how the user says where to build on. Without a selection, the most recently added node stands in for that. All candidates are ranked **before** paging, so a good match on a later page still comes first.
 
 ```mermaid
 flowchart LR
-    canvas["Canvas nodes<br/>newest first"] --> frames["_frames_for<br/>one frame per component<br/>with File outputs"]
+    canvas["Canvas nodes<br/>selected first, then newest first"] --> frames["_frames_for<br/>one frame per component<br/>with File outputs"]
     list["All filtered components<br/>search · domain · favourites"] --> cand["Candidate ports"]
     frames --> q["_ranking_questions_for<br/>distinct format questions"]
     cand --> q
-    q --> ans["_answer<br/>cache or format service"]
+    q --> ans["answer_formats<br/>cache or format service"]
     ans --> match["match_component per candidate<br/>first frame that fits wins"]
     frames --> match
     cand --> match
@@ -120,7 +120,7 @@ Ranking loads the whole filtered set per request. That's fine at this repository
 | `domain/compatibility/port_check.py` | `check_ports`, `format_pair_for`: the decision order above. |
 | `domain/compatibility/ranking.py` | `match_component`, `rank_key`: palette scoring and order. |
 | `domain/compatibility/format_label.py` | Which ports accept a hand-written label, and where a label came from. |
-| `application/service/compatibility_service.py` | Loads the ports, collects the questions, answers them (`_answer`, `_check`, `_cache`), then applies the rules. |
+| `application/service/compatibility_service.py` | Loads the ports, collects the questions, answers them (`answer_formats`, `_check`, `_cache`), then applies the rules. |
 | `infrastructure/format_service/` | HTTP client for the SOS File Format Service (it never raises; failures mean "no answer"), plus ontology URL normalization. |
 | `api/routers/compatibility_router.py` | `POST /compatibility`: checks connections. |
 | `api/routers/components_router.py` | `GET /components?rankAgainst=…`: the ranked palette. |

@@ -95,7 +95,8 @@ class CompatibilityService:
     ) -> tuple[list[RankedComponent], int]:
         """One page of `candidates`, ranked against the canvas.
 
-        `rank_against` is the component of every canvas node, most recently added first;
+        `rank_against` is the component of every canvas node in the order they count - the
+        builder sends the selected node's first, then the others most recently added first;
         each becomes an output frame. Every candidate is scored before paging - ranking
         only the page at hand would let a good match on a later page never surface. That
         loads the whole filtered set per request: fine at this repository's size, and the
@@ -121,7 +122,7 @@ class CompatibilityService:
         return [Port.of(component, p) for p in component.parameters]
 
     def _frames_for(self, rank_against: list[uuid.UUID], components: dict[uuid.UUID, Component]) -> list[OutputFrame]:
-        """One output frame per canvas component, in `rank_against` order (newest first).
+        """One output frame per canvas component, in `rank_against` order.
 
         Components that are gone or not visible are skipped, and so are ones without data
         outputs - they have nothing a candidate could connect to.

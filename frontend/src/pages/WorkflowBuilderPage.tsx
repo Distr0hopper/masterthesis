@@ -28,6 +28,7 @@ import {
   refreshPorts,
   serializeCanvasState,
 } from '@/components/workflow-builder/lib/canvasState';
+import { rankAgainstOrder } from '@/components/workflow-builder/lib/rankAgainst';
 import { downloadBlob } from '@/lib/download';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import {
@@ -156,14 +157,11 @@ function WorkflowBuilder() {
     [displayNodes],
   );
 
-  // the palette ranks against every canvas node's component, most recently added first.
-  // Joined into a key so dragging a node (a new `nodes` array, same components) doesn't
-  // hand the sidebar a new array and re-rank
-  const rankAgainstKey = nodes
-    .map((n) => n.data.componentId)
-    .filter((componentId) => !missingComponentIds.has(componentId))
-    .reverse()
-    .join(',');
+  // the palette ranks against the selected node's component first, then the others, most
+  // recently added first (see rankAgainstOrder). Joined into a key so dragging a node (a new
+  // `nodes` array, same order) doesn't hand the sidebar a new array and re-rank
+  const selectedNodeId = nodes.find((n) => n.selected)?.id ?? null;
+  const rankAgainstKey = rankAgainstOrder(nodes, selectedNodeId, missingComponentIds).join(',');
   const rankAgainst = useMemo(() => (rankAgainstKey ? rankAgainstKey.split(',') : []), [rankAgainstKey]);
 
   /** The edge as the backend addresses it - null when a node or port is gone from the canvas. */

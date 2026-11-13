@@ -185,6 +185,38 @@ async def test_a_canvas_running_a_workflow_exports_its_whole_tree(
     ]
 
 
+async def test_two_versions_of_one_tool_on_a_canvas_export_sync_and_download(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    def ports() -> tuple:
+        return port("in", ParameterDirection.INPUT), port("out", ParameterDirection.OUTPUT)
+
+    v1 = tool("clean-tracks", owner, ports=ports())
+    v2 = tool("clean-tracks", owner, version=2, ports=ports())
+    # a version of its own - one lineage name, two different documents
+    v2.cwl_content = v1.cwl_content.replace("[echo]", "[cat]")
+    draft = WorkflowDraft(name="Clean twice", canvas_state=canvas(v1, v2), created_by_id=owner.id)
+    await save(sessions, owner, v1, v2, draft)
+
+    exported = await client.get(f"/workflow-drafts/{draft.id}/export", headers=bearer(owner))
+    assert exported.status_code == 200, exported.text
+    archive = zipfile.ZipFile(io.BytesIO(exported.content))
+    assert {"clean-tracks-v1.cwl", "clean-tracks-v2.cwl"} <= set(archive.namelist())
+    pipeline = yaml.safe_load(archive.read("clean-twice.cwl"))
+    assert [s["run"] for s in pipeline["steps"].values()] == ["clean-tracks-v1.cwl", "clean-tracks-v2.cwl"]
+    assert unresolved_runs(exported.content) == []
+
+    # stored the same way, so the workflow downloads later too
+    synced = await client.post(f"/workflow-drafts/{draft.id}/sync", headers=bearer(owner))
+    assert synced.status_code == 201, synced.text
+    downloaded = await client.get(f"/components/{synced.json()['workflowId']}/download", headers=bearer(owner))
+    assert downloaded.status_code == 200, downloaded.text
+    stored = zipfile.ZipFile(io.BytesIO(downloaded.content))
+    assert stored.read("clean-tracks-v2.cwl").decode() == v2.cwl_content
+    assert unresolved_runs(downloaded.content) == []
+
+
 async def test_a_synced_workflow_carries_the_formats_of_the_ports_it_exposes(
     client: httpx.AsyncClient, sessions: SessionFactory
 ) -> None:

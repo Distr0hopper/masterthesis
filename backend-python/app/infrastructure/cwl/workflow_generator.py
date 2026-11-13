@@ -8,6 +8,7 @@ import io
 import posixpath
 import re
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -48,6 +49,8 @@ class PortSpec:
     formats: dict[str, str] = field(default_factory=dict)
     #: the ontology those formats belong to (Component.ontology_url)
     ontology_url: str | None = None
+    #: the component's version - what tells two versions of one lineage apart in run_filenames
+    version: int | None = None
 
 
 #: CWL types a workflow can redeclare without the component's SchemaDefRequirement / $import
@@ -123,6 +126,37 @@ def cwl_filename_for(component_name: str) -> str:
     """`Remove Outliers` -> `remove-outliers.cwl`, the `run:` reference and zip entry."""
     slug = re.sub(r"[^a-z0-9]+", "-", component_name.lower()).strip("-")
     return f"{slug or 'component'}.cwl"
+
+
+def run_filenames(components: list[tuple[str, str, int | None]], taken: Iterable[str] = ()) -> dict[str, str]:
+    """{key: its `run:` filename} for (key, name, version) of every component one workflow
+    document runs - each named after its component (cwl_filename_for), as long as no other
+    one in the document would get the same name. Where they would - two versions of one
+    lineage, which share its name, or two names that slug alike - each of them gets its
+    version appended (`remove-outliers-v2.cwl`), and a number where even that isn't enough.
+    `taken` are the filenames the document already runs by, which stay as they are."""
+    groups: dict[str, list[tuple[str, int | None]]] = {}
+    for key, name, version in components:
+        group = groups.setdefault(cwl_filename_for(name), [])
+        if key not in (k for k, _ in group):
+            group.append((key, version))
+
+    used = set(taken)
+    filenames: dict[str, str] = {}
+    for base, group in groups.items():
+        if len(group) == 1 and base not in used:
+            filenames[group[0][0]] = base
+            used.add(base)
+            continue
+        stem = posixpath.splitext(base)[0]
+        for key, version in group:
+            named = f"{stem}-v{version}" if version is not None else stem
+            candidate, counter = f"{named}.cwl", 2
+            while candidate in used:
+                candidate, counter = f"{named}-{counter}.cwl", counter + 1
+            filenames[key] = candidate
+            used.add(candidate)
+    return filenames
 
 
 def safe_workflow_slug(name: str) -> str:
@@ -256,6 +290,7 @@ def build_workflow_document(
         consumed.add((source, source_handle))
 
     step_ids = assign_step_ids(ordered_nodes, ports)
+    filenames = run_filenames([(cid, spec.name, spec.version) for cid, spec in ports.items()])
 
     workflow_inputs: dict[str, Any] = {}
     steps: dict[str, Any] = {}
@@ -302,7 +337,7 @@ def build_workflow_document(
             step_in[port_name] = input_id
 
         steps[step_id] = {
-            "run": cwl_filename_for(spec.name),
+            "run": filenames[node["data"]["componentId"]],
             "in": step_in,
             "out": list(spec.outputs.keys()),
         }

@@ -43,7 +43,6 @@ from app.infrastructure.cwl.workflow_generator import (
     assemble_cwl_zip,
     assign_step_ids,
     build_workflow_document,
-    cwl_filename_for,
     generate_workflow_inputs_yaml,
     render_workflow_cwl,
     safe_workflow_slug,
@@ -214,7 +213,7 @@ class WorkflowDraftService:
     @staticmethod
     def _to_port_spec(component: Component) -> PortSpec:
         # uniform over the composite: a nested workflow exposes its ports exactly like a tool
-        spec = PortSpec(name=component.name, ontology_url=component.ontology_url)
+        spec = PortSpec(name=component.name, ontology_url=component.ontology_url, version=component.version)
         declarations = extract_input_declarations(component.cwl_content)
         output_types = extract_output_types(component.cwl_content)
         for parameter in component.parameters:
@@ -254,8 +253,11 @@ class WorkflowDraftService:
                 step = steps[step_ids[node["id"]]]
                 step["run"] = layout.place(generated.components[cid], step["run"], "")
         except ConflictingTreeFileError as err:
+            # two versions of one lineage get files of their own (run_filenames) - what is left
+            # is two components that import different files under one path
+            what = "imported files" if err.imported else "documents"
             raise ExportValidationError(
-                f"Two different documents on the canvas need the file name '{err.path}' - rename one of them"
+                f"Two different {what} on the canvas need the path '{err.path}' in one archive"
             ) from err
         files = self.components_service.laid_out_documents(layout)
         filename, zip_bytes = assemble_cwl_zip(
@@ -363,7 +365,8 @@ class WorkflowDraftService:
         bindings = [
             StepBinding(
                 step_id=step_ids[node["id"]],
-                run_reference=cwl_filename_for(generated.ports[node_component_id(node)].name),
+                # what the generated document runs it as - see run_filenames
+                run_reference=generated.document["steps"][step_ids[node["id"]]]["run"],
                 component_id=uuid.UUID(node_component_id(node)),
             )
             for node in generated.ordered_nodes

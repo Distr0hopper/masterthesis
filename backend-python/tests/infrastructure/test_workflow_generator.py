@@ -4,6 +4,7 @@ from app.infrastructure.cwl.workflow_generator import (
     PortSpec,
     build_workflow_document,
     generate_workflow_inputs_yaml,
+    run_filenames,
 )
 
 THIN = PortSpec(name="Thin Data", file_inputs={"input_rds": "File"}, outputs={"output_rds": "File"})
@@ -202,3 +203,25 @@ def test_a_workflow_of_unformatted_ports_names_no_ontology() -> None:
     doc = build_workflow_document("Thin", [node("a", "thin")], [], {"thin": THIN})
     assert "$schemas" not in doc
     assert "format" not in doc["inputs"]["step_thin_data__input_rds"]
+
+
+def test_a_run_filename_is_the_component_name_unless_two_would_share_it() -> None:
+    assert run_filenames([("a", "Remove Outliers", 1), ("b", "Thin Data", 3)]) == {
+        "a": "remove-outliers.cwl",
+        "b": "thin-data.cwl",
+    }
+    # two versions of one lineage share its name - each gets its version
+    assert run_filenames([("a", "remove-outliers", 1), ("b", "remove-outliers", 2), ("a", "remove-outliers", 1)]) == {
+        "a": "remove-outliers-v1.cwl",
+        "b": "remove-outliers-v2.cwl",
+    }
+    # names that slug alike, at one version, or without one: a number on top
+    assert run_filenames(
+        [("a", "Remove Outliers", 1), ("b", "remove_outliers", 1), ("c", "remove-outliers", None)]
+    ) == {
+        "a": "remove-outliers-v1.cwl",
+        "b": "remove-outliers-v1-2.cwl",
+        "c": "remove-outliers.cwl",
+    }
+    # a filename the document already runs stays as it is
+    assert run_filenames([("a", "a", None)], taken=["a.cwl"]) == {"a": "a-2.cwl"}

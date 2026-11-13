@@ -57,7 +57,7 @@ from app.infrastructure.cwl.cwl_parser import (
     inject_cwl_version,
     same_cwl_content,
 )
-from app.infrastructure.cwl.workflow_generator import cwl_filename_for
+from app.infrastructure.cwl.workflow_generator import run_filenames
 from app.infrastructure.cwl.workflow_parser import (
     ArchiveStep,
     ExtractedComponent,
@@ -880,9 +880,29 @@ class WorkflowsService:
                 return versioned_tools[key].name
             return component_configs[key].name
 
+        # an inline unit is stored as a file named after its component's lineage - unique
+        # within its document, so two versions of one lineage, or a name an archive file
+        # there already has, don't end up in one file (see run_filenames)
+        active = {unit.key for unit in units}
+        inline_files: dict[str, str] = {}
+        for document_steps in plan.documents.values():
+            inline_keys = [
+                s.unit_key
+                for s in document_steps
+                if s.unit_key in active and plan.units[s.unit_key].origin == COMPONENT_ORIGIN_INLINE
+            ]
+            taken = [s.definition["run"] for s in document_steps if isinstance(s.definition.get("run"), str)]
+            inline_files |= run_filenames(
+                [
+                    (key, lineage_name(key) or key, reused[key].version if key in reused else None)
+                    for key in inline_keys
+                    if key is not None
+                ],
+                taken,
+            )
+
         def inline_reference(key: str) -> str:
-            # an inline unit is stored as a file named after its component's lineage
-            return cwl_filename_for(lineage_name(key))  # type: ignore[arg-type]
+            return inline_files[key]
 
         def pipeline_for(document: str) -> str:
             """The workflow document as it is stored. Every inline step gets its run:

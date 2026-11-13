@@ -77,6 +77,8 @@ class CanvasProblemDto(CamelModel):
     message: str
     #: blocking problems stop export and sync; the rest are warnings to confirm
     blocking: bool
+    #: stops a sync, though maybe not an export: the placeholder name may not become a lineage's
+    blocks_sync: bool
     node_id: str | None = None
     edge_id: str | None = None
 

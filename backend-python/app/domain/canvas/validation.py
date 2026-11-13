@@ -17,16 +17,25 @@ class CanvasProblemType(StrEnum):
     UNRESOLVED_COMPONENT = "unresolved-component"
     MISSING_COMPONENT = "missing-component"
     CYCLE = "cycle"
-    DISCONNECTED_NODE = "disconnected-node"
     INCOMPATIBLE_CONNECTION = "incompatible-connection"
     # warnings from here on: valid CWL, just worth a second look
+    DISCONNECTED_NODE = "disconnected-node"
     UNVERIFIED_CONNECTION = "unverified-connection"
     UNCONNECTED_INPUT = "unconnected-input"
+    #: a warning for an export, but it blocks a sync - see CanvasProblem.blocks_sync
     DEFAULT_NAME = "default-name"
 
 
+#: warnings for an export that still stop a sync - see CanvasProblem.blocks_sync
+_SYNC_BLOCKERS = frozenset({CanvasProblemType.DEFAULT_NAME})
+
 _WARNINGS = frozenset(
-    {CanvasProblemType.UNVERIFIED_CONNECTION, CanvasProblemType.UNCONNECTED_INPUT, CanvasProblemType.DEFAULT_NAME}
+    {
+        CanvasProblemType.DISCONNECTED_NODE,
+        CanvasProblemType.UNVERIFIED_CONNECTION,
+        CanvasProblemType.UNCONNECTED_INPUT,
+        CanvasProblemType.DEFAULT_NAME,
+    }
 )
 
 
@@ -43,6 +52,14 @@ class CanvasProblem:
     def blocking(self) -> bool:
         """Whether it stops export (and sync) - a warning only asks to confirm."""
         return self.type not in _WARNINGS
+
+    @property
+    def blocks_sync(self) -> bool:
+        """Whether it stops a sync: everything that stops an export, and the placeholder name.
+        A sync makes the canvas a workflow in My Components, and its name the lineage's -
+        fixed once a version is public, so a placeholder must never become one. An exported
+        archive's name matters to nobody."""
+        return self.blocking or self.type in _SYNC_BLOCKERS
 
 
 @dataclass(frozen=True)
@@ -78,7 +95,8 @@ def name_problems(name: str) -> list[CanvasProblem]:
     return [
         CanvasProblem(
             CanvasProblemType.DEFAULT_NAME,
-            f'The workflow is still called "{DEFAULT_WORKFLOW_NAME}" - give it a name of its own.',
+            f'The workflow is still called "{DEFAULT_WORKFLOW_NAME}" - give it a name of its own. '
+            "It is not saved to My Components under this one.",
         )
     ]
 
@@ -113,6 +131,8 @@ def component_problems(
 def disconnected_problems(
     nodes: list[dict[str, Any]], edges: list[dict[str, Any]], node_components: Mapping[str, Component | None]
 ) -> list[CanvasProblem]:
+    """A node no edge touches - valid CWL, it just runs beside the rest, but almost always one
+    that was dropped and forgotten, so it is reported to make it a deliberate choice."""
     # a single-node workflow is legitimately edge-free, so only flag islands in a graph
     if len(nodes) < 2:
         return []

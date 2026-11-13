@@ -57,6 +57,8 @@ export interface CanvasProblemDto {
   message: string;
   /** stops export and sync; otherwise a warning the user may confirm */
   blocking: boolean;
+  /** stops a sync, though maybe not an export - the placeholder name may not become a lineage's */
+  blocksSync: boolean;
   nodeId: string | null;
   edgeId: string | null;
 }

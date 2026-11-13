@@ -37,12 +37,14 @@ def types(problems: list[CanvasProblem]) -> list[CanvasProblemType]:
     return [p.type for p in problems]
 
 
-def test_only_a_blank_or_default_name_is_flagged_and_never_blocks() -> None:
+def test_only_a_blank_or_default_name_is_flagged_and_it_blocks_only_a_sync() -> None:
     assert name_problems("Track pipeline") == []
     for name in ("untitled-workflow", "  "):
         [problem] = name_problems(name)
         assert problem.type == CanvasProblemType.DEFAULT_NAME
+        # an export goes through; the name of a lineage may not be a placeholder
         assert not problem.blocking
+        assert problem.blocks_sync
 
 
 def test_a_node_without_a_component_and_one_whose_component_is_gone_both_block() -> None:
@@ -56,7 +58,7 @@ def test_a_node_without_a_component_and_one_whose_component_is_gone_both_block()
     assert all(p.blocking for p in problems)
 
 
-def test_islands_block_but_a_single_node_is_a_valid_workflow() -> None:
+def test_islands_are_a_warning_and_a_single_node_is_none() -> None:
     components = {"a": SOURCE, "b": SINK, "c": SINK}
     assert disconnected_problems([node("a")], [], components) == []
 
@@ -64,6 +66,8 @@ def test_islands_block_but_a_single_node_is_a_valid_workflow() -> None:
     problems = disconnected_problems([node("a"), node("b"), node("c")], [edge("a", "b"), edge("c", "gone")], components)
     assert [p.node_id for p in problems] == ["c"]
     assert problems[0].message == '"clean-tracks" is not connected to any other component.'
+    # valid CWL - the node just runs beside the rest
+    assert not problems[0].blocking
 
 
 def test_every_unfed_file_input_is_a_warning() -> None:

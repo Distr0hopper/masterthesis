@@ -81,9 +81,9 @@ class _CheckedCanvas:
     ordered_nodes: list[dict[str, Any]] | None
     components: dict[str, Component]
 
-    @property
-    def blocking(self) -> list[CanvasProblem]:
-        return [p for p in self.problems if p.blocking]
+    def blocking(self, for_sync: bool = False) -> list[CanvasProblem]:
+        """What stops an export - or, `for_sync`, a sync (see CanvasProblem.blocks_sync)."""
+        return [p for p in self.problems if (p.blocks_sync if for_sync else p.blocking)]
 
 
 class WorkflowDraftService:
@@ -319,13 +319,15 @@ class WorkflowDraftService:
         problems += unconnected_input_problems(nodes, edges, node_components)
         return _CheckedCanvas(problems, nodes, edges, ordered_nodes, components)
 
-    async def _build_workflow_document(self, draft: WorkflowDraft) -> _GeneratedWorkflow:
+    async def _build_workflow_document(self, draft: WorkflowDraft, for_sync: bool = False) -> _GeneratedWorkflow:
         """The draft's canvas as a Workflow document, plus what it was built from. Raises
-        ExportValidationError when validate finds anything blocking - a canvas written
-        straight through the API gets no further than one from the builder."""
+        ExportValidationError when validate finds anything blocking - for a sync, by its
+        stricter rule - so a canvas written straight through the API gets no further than
+        one from the builder."""
         checked = await self._check_canvas(draft)
-        if checked.blocking or checked.ordered_nodes is None:
-            raise ExportValidationError(" ".join(p.message for p in checked.blocking))
+        blocking = checked.blocking(for_sync)
+        if blocking or checked.ordered_nodes is None:
+            raise ExportValidationError(" ".join(p.message for p in blocking))
 
         components = checked.components
         for component in components.values():
@@ -356,7 +358,7 @@ class WorkflowDraftService:
         Each step is bound to exactly the component its node was dropped from - the canvas
         already knows, so nothing is matched by file name.
         """
-        generated = await self._build_workflow_document(draft)
+        generated = await self._build_workflow_document(draft, for_sync=True)
         step_ids = assign_step_ids(generated.ordered_nodes, generated.ports)
         bindings = [
             StepBinding(

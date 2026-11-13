@@ -19,7 +19,12 @@ class WorkflowDraftTransformer:
             exportable=not any(p.blocking for p in problems),
             problems=[
                 CanvasProblemDto(
-                    type=p.type, message=p.message, blocking=p.blocking, node_id=p.node_id, edge_id=p.edge_id
+                    type=p.type,
+                    message=p.message,
+                    blocking=p.blocking,
+                    blocks_sync=p.blocks_sync,
+                    node_id=p.node_id,
+                    edge_id=p.edge_id,
                 )
                 for p in problems
             ],

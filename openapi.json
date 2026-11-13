@@ -3380,6 +3380,10 @@
             "type": "boolean",
             "title": "Blocking"
           },
+          "blocksSync": {
+            "type": "boolean",
+            "title": "Blockssync"
+          },
           "nodeId": {
             "anyOf": [
               {
@@ -3407,7 +3411,8 @@
         "required": [
           "type",
           "message",
-          "blocking"
+          "blocking",
+          "blocksSync"
         ],
         "title": "CanvasProblemDto"
       },
@@ -3419,8 +3424,8 @@
           "unresolved-component",
           "missing-component",
           "cycle",
-          "disconnected-node",
           "incompatible-connection",
+          "disconnected-node",
           "unverified-connection",
           "unconnected-input",
           "default-name"

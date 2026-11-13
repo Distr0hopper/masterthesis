@@ -97,7 +97,7 @@ test('a workflow drawn on the canvas is saved as a draft and exported as a runna
   await expect(page.getByText(`Track pipeline ${stamp}`).first()).toBeVisible();
 });
 
-test('a canvas with an island is not exported', async ({ page }) => {
+test('a canvas with an island is exported only once confirmed', async ({ page }) => {
   await signUp(page);
   const stamp = Date.now();
   const lonely = await publishedTool(page, `lonely-${stamp}`);
@@ -111,12 +111,14 @@ test('a canvas with an island is not exported', async ({ page }) => {
   await page.getByRole('button', { name: 'Export' }).click();
   await page.getByRole('menuitem').first().click();
 
-  // the backend's verdict on the saved canvas: a blocking error, not a warning - there is
-  // no way past it but connecting the nodes. The default name is only a warning beside it
+  // the backend's verdict on the saved canvas: a warning - valid CWL, the node just runs on
+  // its own, but almost always a forgotten one, so the user has to confirm it
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText(`"${lonely.name}" is not connected to any other component`);
   await expect(dialog).toContainText('untitled-workflow');
-  await expect(dialog.getByRole('button', { name: 'Export anyway' })).toHaveCount(0);
+  const downloading = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Export anyway' }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/\.zip$/);
 });
 
 test('a saved workflow runs as a nested step on another canvas - but never on its own', async ({ page }) => {

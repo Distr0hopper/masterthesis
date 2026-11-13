@@ -333,9 +333,7 @@ def validation_of(response: httpx.Response) -> list[tuple[str, bool]]:
     return [(p["type"], p["blocking"]) for p in response.json()["problems"]]
 
 
-async def test_validation_reports_blocking_problems_and_warnings(
-    client: httpx.AsyncClient, sessions: SessionFactory
-) -> None:
+async def test_validation_reports_an_island_as_a_warning(client: httpx.AsyncClient, sessions: SessionFactory) -> None:
     owner = user()
     source, sink = pipeline_tools(owner)
     island = tool("island", owner)
@@ -347,12 +345,13 @@ async def test_validation_reports_blocking_problems_and_warnings(
     response = await client.get(f"/workflow-drafts/{draft.id}/validation", headers=bearer(owner))
 
     assert response.status_code == 200
-    assert response.json()["exportable"] is False
+    # valid CWL - every node just runs on its own - so it may be exported once confirmed
+    assert response.json()["exportable"] is True
     assert validation_of(response) == [
         ("default-name", False),
-        ("disconnected-node", True),
-        ("disconnected-node", True),
-        ("disconnected-node", True),
+        ("disconnected-node", False),
+        ("disconnected-node", False),
+        ("disconnected-node", False),
         ("unconnected-input", False),
     ]
     assert response.json()["problems"][1]["nodeId"] == "n0"
@@ -370,6 +369,27 @@ async def test_a_canvas_with_only_warnings_exports(client: httpx.AsyncClient, se
     assert validation_of(validation) == [("default-name", False), ("unverified-connection", False)]
     assert validation.json()["exportable"] is True
     assert (await client.get(f"/workflow-drafts/{draft.id}/export", headers=bearer(owner))).status_code == 200
+
+
+async def test_the_placeholder_name_blocks_a_sync_but_not_an_export(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    source, sink = pipeline_tools(owner)
+    draft = WorkflowDraft(name="untitled-workflow", canvas_state=canvas(source, sink), created_by_id=owner.id)
+    await save(sessions, owner, source, sink, draft)
+
+    validation = (await client.get(f"/workflow-drafts/{draft.id}/validation", headers=bearer(owner))).json()
+    [name] = [p for p in validation["problems"] if p["type"] == "default-name"]
+    assert (name["blocking"], name["blocksSync"]) == (False, True)
+
+    # an archive's name matters to nobody
+    assert (await client.get(f"/workflow-drafts/{draft.id}/export", headers=bearer(owner))).status_code == 200
+    # but a workflow's name becomes its lineage's, fixed once a version is public
+    synced = await client.post(f"/workflow-drafts/{draft.id}/sync", headers=bearer(owner))
+    assert synced.status_code == 400
+    assert "untitled-workflow" in synced.json()["detail"]
+    assert (await client.get("/components/mine", headers=bearer(owner))).json()["unpublished"]["content"] == []
 
 
 async def test_an_incompatible_connection_blocks_export_and_sync(

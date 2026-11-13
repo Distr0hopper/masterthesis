@@ -18,7 +18,7 @@ export const compatibilityKeys = {
  * The backend's verdict for one connection - what `onConnect` awaits before drawing an edge.
  * Cached per connection, so re-drawing a deleted edge costs no request. Never stale by time:
  * a public component never changes, and the one way a component changes in place - syncing
- * a never-published workflow - removes every verdict (useSyncDraftToMyComponents), as does
+ * a draft workflow - removes every verdict (useSyncDraftToMyComponents), as does
  * opening a draft, for a sync made elsewhere.
  */
 export function checkConnection(queryClient: QueryClient, connection: ConnectionDto): Promise<ConnectionCheckDto> {

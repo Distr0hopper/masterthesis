@@ -29,7 +29,7 @@ export interface WorkflowDraftDetailDto {
   missingComponentIds: string[];
   /**
    * The current ports of every other component on the canvas, by componentId. A node keeps a
-   * copy from when it was dropped, and a never-published workflow changes its ports in place
+   * copy from when it was dropped, and a draft workflow changes its ports in place
    * on every sync - opening a draft takes these instead (see refreshPorts).
    */
   componentParameters: Record<string, ParameterDto[]>;

@@ -1045,9 +1045,11 @@ class WorkflowsService:
         """Keep a workflow lineage in sync with a builder draft.
 
         The first sync of a draft creates version 1; every later Save re-generates the
-        newest version's CWL and steps - in place while it was never published, or as the
-        next version once it was, since a published version is what other users saw (and
-        nested) and must not change under them - not even after it is unpublished again. The lineage is only reused when the
+        newest version's CWL and steps - in place while it is a draft, or as the next
+        version once it is public, since a public version is what other users see (and
+        nest) and must not change under them. A version unpublished within its window is a
+        draft again and changes in place too: no one else can see it any more, so no one
+        can rely on it (as with lifecycle.name_locked). The lineage is only reused when the
         caller owns it; anything else falls through to a fresh one.
 
         Runs inside the caller's unit of work and returns the workflow unreloaded - reload

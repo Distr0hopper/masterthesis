@@ -105,9 +105,9 @@ export function canvasFingerprint(name: string, nodes: ComponentFlowNode[], edge
 
 /**
  * The canvas with every node's ports as its component has them now, not as they were when
- * the node was dropped: a never-published workflow changes its ports in place on every
- * sync. A node whose component isn't in `current` (deleted - flagged separately) keeps its
- * copy. An edge whose port is gone is dropped and counted, like one of a malformed canvas -
+ * the node was dropped: a draft workflow (never published, or unpublished again) changes
+ * its ports in place on every sync. A node whose component isn't in `current` (deleted -
+ * flagged separately) keeps its copy. An edge whose port is gone is dropped and counted, like one of a malformed canvas -
  * drawn, it would show a connection the backend refuses on save. Pure, like the parser.
  */
 export function refreshPorts(

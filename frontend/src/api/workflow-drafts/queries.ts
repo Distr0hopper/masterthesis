@@ -98,7 +98,7 @@ export const useSyncDraftToMyComponents = () => {
       );
       queryClient.invalidateQueries({ queryKey: draftKeys.lists() });
       queryClient.invalidateQueries({ queryKey: componentKeys.all });
-      // a never-published workflow changes its ports in place - a verdict about one of its
+      // a draft workflow changes its ports in place - a verdict about one of its
       // ports may be stale now. Removed, not invalidated: the canvas reads cached verdicts
       // directly, and a stale-marked one would still be read
       queryClient.removeQueries({ queryKey: compatibilityKeys.all });

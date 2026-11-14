@@ -304,7 +304,8 @@ async def download(
     components_service: Annotated[ComponentsService, Depends(ComponentsService.get_service)],
     current_user: Annotated[User | None, Depends(AuthService.get_current_user_optional)],
 ) -> Response:
-    """A tool as its .cwl document; a workflow as a zip of its whole tree."""
+    """Either kind as a zip that runs as it is: a tool with its imported files and a job
+    file, a workflow with its whole tree and a job file."""
     component = await components_service.get_visible_component(component_id, current_user)
     file = await components_service.get_download(component)
     return Response(

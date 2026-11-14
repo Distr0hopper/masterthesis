@@ -1,6 +1,4 @@
-import io
 import uuid
-import zipfile
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -30,8 +28,6 @@ from app.infrastructure.cwl.cwl_parser import (
     extract_description,
     extract_docker_pull,
     extract_dockerfile_content,
-    generate_inputs_yaml,
-    inject_description,
 )
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
 from app.infrastructure.packaging.packaging_service_client import PackagingResult, PackagingServiceClient
@@ -97,20 +93,6 @@ class ToolsService:
         packaging_client: Annotated[PackagingServiceClient, Depends(PackagingServiceClient.get_client)],
     ) -> "ToolsService":
         return ToolsService(uow, components_service, packaging_client)
-
-    async def get_bundle(self, tool: Component) -> tuple[str, bytes]:
-        base_name = f"{tool.name}-v{tool.version}"
-        cwl_content = inject_description(tool.cwl_content, tool.description)
-        inputs_yaml = generate_inputs_yaml(tool.parameters, tool.name, tool.version)
-
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr(f"{base_name}.cwl", cwl_content)
-            zf.writestr("inputs.yaml", inputs_yaml)
-            for file in sorted(tool.files, key=lambda f: f.path):
-                zf.writestr(file.path, file.content)
-
-        return f"{base_name}.zip", buffer.getvalue()
 
     async def parse_cwl(self, content: bytes) -> ToolDetails:
         """Read an uploaded .cwl into everything the UI needs to preview it, without

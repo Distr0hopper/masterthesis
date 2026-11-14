@@ -37,7 +37,6 @@ import {
   useUndeprecateComponent,
   type ComponentDetailDisplayModel,
 } from '@/api/components';
-import { useDownloadToolBundle } from '@/api/tools';
 import { StepMatchStatus, type ComponentSummaryDto } from '@/api/workflows';
 import {
   canAddVersion,
@@ -128,9 +127,7 @@ function publishBlockedHint(allStepsSettled: boolean, editedInBuilder: boolean):
 
 export function ComponentHeader({ model, backTo, backLabel, onDeleted }: ComponentHeaderProps) {
   const { mutate: publishComponent, isPending: isPublishing } = usePublishComponent();
-  const { mutate: downloadComponent, isPending: isDownloadingComponent } = useDownloadComponent();
-  const { mutate: downloadToolBundle, isPending: isDownloadingBundle } = useDownloadToolBundle();
-  const isDownloading = isDownloadingComponent || isDownloadingBundle;
+  const { mutate: downloadComponent, isPending: isDownloading } = useDownloadComponent();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
@@ -202,11 +199,10 @@ export function ComponentHeader({ model, backTo, backLabel, onDeleted }: Compone
     });
   };
 
-  // a tool downloads as its run bundle, a workflow as its whole tree plus a job file - both through apiClient,
-  // so the owner of a draft is authorized
+  // either kind as a zip that runs as it is - a tool with its imports, a workflow with its
+  // whole tree, both with a job file. Through apiClient, so the owner of a draft is authorized
   const handleDownload = () => {
-    const download = model.kind === 'tool' ? downloadToolBundle : downloadComponent;
-    download(model.id, {
+    downloadComponent(model.id, {
       onSuccess: ({ blob, filename }) => downloadBlob(filename, blob),
       onError: (error) => toast.error(getErrorMessage(error)),
     });

@@ -2,16 +2,21 @@
 which status code each refusal comes back as. Authorization lives in the routers, so the
 service tests never see it."""
 
+import io
 import uuid
+import zipfile
 
 import httpx
 import pytest
+import yaml
 
 from app.config import get_settings
 from app.domain.models.component import ComponentStatus
+from app.domain.models.component_file import ComponentFile
+from app.domain.models.parameter import ParameterDirection
 from app.domain.repository.components_repository import ComponentsRepository
 from tests.conftest import SessionFactory
-from tests.db_factories import bearer, save, tool, user, workflow
+from tests.db_factories import bearer, port, save, tool, user, workflow
 
 pytestmark = pytest.mark.anyio
 
@@ -103,7 +108,6 @@ async def test_a_draft_is_readable_by_its_owner_only(client: httpx.AsyncClient, 
         f"/components/{draft.id}",
         f"/components/{draft.id}/versions",
         f"/components/{draft.id}/download",
-        f"/tools/{draft.id}/bundle",
     ):
         assert (await client.get(path, headers=bearer(owner))).status_code == 200, path
         # 404, not 403 - a stranger must not learn that the draft exists
@@ -121,11 +125,30 @@ async def test_a_download_names_its_file_for_the_cross_origin_spa(
     # from its fetch unless the response exposes it - the file would fall back to a generic name
     origin = {"Origin": get_settings().cors_origin}
 
-    response = await client.get(f"/tools/{draft.id}/bundle", headers=bearer(owner) | origin)
+    response = await client.get(f"/components/{draft.id}/download", headers=bearer(owner) | origin)
 
     assert response.status_code == 200
     assert response.headers["content-disposition"] == 'attachment; filename="remove-outliers-v1.zip"'
     assert "Content-Disposition" in response.headers["access-control-expose-headers"]
+
+
+async def test_a_tool_downloads_ready_to_run_with_its_imports_and_a_job_file(
+    client: httpx.AsyncClient, sessions: SessionFactory
+) -> None:
+    owner = user()
+    clean = tool("clean-tracks", owner, ports=(port("tracks", ParameterDirection.INPUT),))
+    clean.cwl_content = clean.cwl_content.replace("inputs: {}", "inputs: {$import: types.yml}")
+    clean.files = [ComponentFile(path="types.yml", content="tracks: File\n")]
+    await save(sessions, owner, clean)
+
+    response = await client.get(f"/components/{clean.id}/download", headers=bearer(owner))
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+        assert sorted(zf.namelist()) == ["clean-tracks-v1.cwl", "inputs.yaml", "types.yml"]
+        assert zf.read("types.yml").decode() == "tracks: File\n"
+        assert yaml.safe_load(zf.read("inputs.yaml")) == {"tracks": {"class": "File", "path": "/path/to/input"}}
 
 
 async def test_a_deprecated_version_stays_readable_by_everyone(

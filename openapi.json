@@ -2037,63 +2037,6 @@
         }
       }
     },
-    "/tools/{tool_id}/bundle": {
-      "get": {
-        "tags": [
-          "tools"
-        ],
-        "summary": "Bundle",
-        "description": "The tool ready to run: its .cwl, an inputs.yaml template and its imported files.",
-        "operationId": "bundle_tools__tool_id__bundle_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "tool_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tool Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "404": {
-            "description": "Tool not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/stats": {
       "get": {
         "tags": [

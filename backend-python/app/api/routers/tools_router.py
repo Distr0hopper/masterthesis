@@ -1,5 +1,5 @@
 """/tools - what only a tool, the leaf of the composite, has: uploading a single CWL
-document, packaging from a repository, versions, format labels and the run bundle.
+document, packaging from a repository, versions and format labels.
 Listing, reading, publishing and deleting are shared with workflows under /components."""
 
 import logging
@@ -7,7 +7,6 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, status
-from fastapi.responses import Response
 
 from app.api.dto.common import ErrorResponse
 from app.api.dto.tool import (
@@ -265,23 +264,3 @@ async def execute_command(
     logger.info(f"Executed command {command.type} on tool {tool_id}")
     favorited_names = await components_service.favorited_names(current_user)
     return ComponentTransformer.to_detail(updated, updated.name in favorited_names, current_user)
-
-
-@router.get(
-    "/{tool_id}/bundle",
-    responses={status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Tool not found"}},
-)
-async def bundle(
-    tool_id: uuid.UUID,
-    tools_service: Annotated[ToolsService, Depends(ToolsService.get_service)],
-    components_service: Annotated[ComponentsService, Depends(ComponentsService.get_service)],
-    current_user: Annotated[User | None, Depends(AuthService.get_current_user_optional)],
-) -> Response:
-    """The tool ready to run: its .cwl, an inputs.yaml template and its imported files."""
-    tool = await components_service.get_visible_component(tool_id, current_user, ComponentKind.TOOL)
-    filename, content = await tools_service.get_bundle(tool)
-    return Response(
-        content=content,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )

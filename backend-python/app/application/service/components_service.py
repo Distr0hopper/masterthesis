@@ -1,4 +1,6 @@
+import io
 import uuid
+import zipfile
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -60,6 +62,7 @@ from app.infrastructure.cwl.cwl_parser import (
     extract_input_declarations,
     extract_parameters,
     extract_schema_urls,
+    generate_inputs_yaml,
     inject_description,
 )
 from app.infrastructure.cwl.workflow_generator import assemble_cwl_zip, generate_workflow_inputs_yaml
@@ -720,16 +723,12 @@ class ComponentsService:
     # --- download ------------------------------------------------------------------------
 
     async def get_download(self, component: Component) -> Download:
-        """A tool downloads as its .cwl document; a workflow as a zip of its pipeline plus
-        every step document of its tree and every file any of them imports - each nested
-        workflow in a folder of its own (see ArchiveLayout) - and a job file for its inputs,
-        like the inputs.yaml of a tool's bundle."""
+        """Either kind as a zip that runs as it is: a tool with its .cwl, every file it
+        imports and a job file (inputs.yaml); a workflow with its pipeline, every step
+        document of its tree and every file any of them imports - each nested workflow in a
+        folder of its own (see ArchiveLayout) - and a job file for its inputs."""
         if component.is_tool:
-            return Download(
-                filename=f"{component.name}-v{component.version}.cwl",
-                content=inject_description(component.cwl_content, component.description),
-                media_type="application/yaml",
-            )
+            return self._tool_download(component)
 
         await self.load_tree(component)
         # same archive layout and naming as the builder's "Export CWL" (assemble_cwl_zip)
@@ -747,6 +746,17 @@ class ComponentsService:
             inputs_yaml=generate_workflow_inputs_yaml(component.name, self._inputs_document(component.cwl_content)),
         )
         return Download(filename=filename, content=content, media_type="application/zip")
+
+    @staticmethod
+    def _tool_download(tool: Component) -> Download:
+        base_name = f"{tool.name}-v{tool.version}"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(f"{base_name}.cwl", inject_description(tool.cwl_content, tool.description))
+            zf.writestr("inputs.yaml", generate_inputs_yaml(tool.parameters, tool.name, tool.version))
+            for file in sorted(tool.files, key=lambda f: f.path):
+                zf.writestr(file.path, file.content)
+        return Download(filename=f"{base_name}.zip", content=buffer.getvalue(), media_type="application/zip")
 
     @staticmethod
     def _inputs_document(cwl_content: str) -> dict[str, Any]:

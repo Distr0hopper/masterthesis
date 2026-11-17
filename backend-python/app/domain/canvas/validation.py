@@ -17,6 +17,8 @@ class CanvasProblemType(StrEnum):
     UNRESOLVED_COMPONENT = "unresolved-component"
     MISSING_COMPONENT = "missing-component"
     CYCLE = "cycle"
+    #: two edges into one input - CWL takes one source per step input
+    SHARED_INPUT = "shared-input"
     INCOMPATIBLE_CONNECTION = "incompatible-connection"
     # warnings from here on: valid CWL, just worth a second look
     DISCONNECTED_NODE = "disconnected-node"
@@ -170,6 +172,30 @@ def unconnected_input_problems(
                     )
                 )
     return problems
+
+
+def shared_input_problems(
+    nodes: list[dict[str, Any]], edges: list[dict[str, Any]], node_components: Mapping[str, Component | None]
+) -> list[CanvasProblem]:
+    """An input more than one edge feeds. The builder refuses the second edge, but a canvas
+    written straight through the API may carry one, and export would wire up only one of
+    them - so it blocks rather than silently dropping a connection."""
+    by_id = {n["id"]: n for n in nodes}
+    feeding: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for edge in _on_canvas(nodes, edges):
+        if edge.get("targetHandle"):
+            feeding.setdefault((edge["target"], edge["targetHandle"]), []).append(edge)
+    return [
+        CanvasProblem(
+            CanvasProblemType.SHARED_INPUT,
+            f'{node_name(by_id[target], node_components.get(target))} input "{port_name}" is fed by '
+            f"{len(fed_by)} connections - an input takes only one. Remove all but one of them.",
+            node_id=target,
+            edge_id=fed_by[1].get("id") if isinstance(fed_by[1].get("id"), str) else None,
+        )
+        for (target, port_name), fed_by in feeding.items()
+        if len(fed_by) > 1
+    ]
 
 
 def wires(

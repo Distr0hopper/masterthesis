@@ -8,6 +8,7 @@ from app.domain.canvas.validation import (
     connection_problem,
     disconnected_problems,
     name_problems,
+    shared_input_problems,
     unconnected_input_problems,
     wires,
 )
@@ -76,6 +77,21 @@ def test_every_unfed_file_input_is_a_warning() -> None:
     assert types(problems) == [CanvasProblemType.UNCONNECTED_INPUT]
     assert '"extra"' in problems[0].message
     assert not problems[0].blocking
+
+
+def test_an_input_fed_by_two_edges_blocks_once_per_input() -> None:
+    nodes = [node("a"), node("c"), node("b")]
+    components = {"a": SOURCE, "c": SOURCE, "b": SINK}
+    # the builder refuses the second edge; a canvas written through the API may still carry one
+    edges = [edge("a", "b"), edge("c", "b"), edge("a", "b", target_handle="extra") | {"id": "a-b-extra"}]
+
+    [problem] = shared_input_problems(nodes, edges, components)
+
+    assert (problem.type, problem.node_id, problem.edge_id) == (CanvasProblemType.SHARED_INPUT, "b", "c-b")
+    assert problem.message.startswith('"clean-tracks" input "in" is fed by 2 connections')
+    assert problem.blocking
+    # an edge to a node no longer on the canvas feeds nothing
+    assert shared_input_problems(nodes, [edge("a", "b"), edge("gone", "b")], components) == []
 
 
 def test_wires_skip_edges_touching_a_missing_component_and_flag_unknown_ports() -> None:

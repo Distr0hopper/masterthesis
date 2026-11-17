@@ -284,6 +284,25 @@ async def test_a_cycle_on_the_canvas_is_400(client: httpx.AsyncClient, sessions:
     assert "cycle" in response.json()["detail"]
 
 
+async def test_an_input_fed_twice_through_the_api_is_400(client: httpx.AsyncClient, sessions: SessionFactory) -> None:
+    owner = user()
+    source, sink = pipeline_tools(owner)
+    # the builder refuses the second edge into "in"; written straight through the API, export
+    # would wire up only one of the two and drop the other without a word
+    state = json.loads(canvas(source, source, sink, wired=False))
+    state["edges"] = [
+        {"id": f"e{i}", "source": f"n{i}", "target": "n2", "sourceHandle": "out", "targetHandle": "in"} for i in (0, 1)
+    ]
+    draft = WorkflowDraft(name="Fed twice", canvas_state=json.dumps(state), created_by_id=owner.id)
+    await save(sessions, owner, source, sink, draft)
+
+    for route in ("export", "export/inputs", "sync"):
+        method = "POST" if route == "sync" else "GET"
+        response = await client.request(method, f"/workflow-drafts/{draft.id}/{route}", headers=bearer(owner))
+        assert response.status_code == 400, route
+        assert 'input "in" is fed by 2 connections' in response.json()["detail"], route
+
+
 async def test_syncing_saves_one_draft_workflow_and_resyncs_it_in_place(
     client: httpx.AsyncClient, sessions: SessionFactory
 ) -> None:

@@ -3367,6 +3367,7 @@
           "unresolved-component",
           "missing-component",
           "cycle",
+          "shared-input",
           "incompatible-connection",
           "disconnected-node",
           "unverified-connection",

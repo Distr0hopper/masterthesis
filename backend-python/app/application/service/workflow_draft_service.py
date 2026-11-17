@@ -21,6 +21,7 @@ from app.domain.canvas.validation import (
     connection_problem,
     disconnected_problems,
     name_problems,
+    shared_input_problems,
     unconnected_input_problems,
     wires,
 )
@@ -307,6 +308,7 @@ class WorkflowDraftService:
             *name_problems(draft.name),
             *component_problems(nodes, node_components, set(linked)),
             *disconnected_problems(nodes, edges, node_components),
+            *shared_input_problems(nodes, edges, node_components),
         ]
         ordered_nodes: list[dict[str, Any]] | None
         try:

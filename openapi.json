@@ -1321,7 +1321,7 @@
           "components"
         ],
         "summary": "Download",
-        "description": "A tool as its .cwl document; a workflow as a zip of its whole tree.",
+        "description": "Either kind as a zip that runs as it is: a tool with its imported files and a job\nfile, a workflow with its whole tree and a job file.",
         "operationId": "download_components__component_id__download_get",
         "security": [
           {

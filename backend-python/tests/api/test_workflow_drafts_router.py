@@ -189,6 +189,7 @@ async def test_two_versions_of_one_tool_on_a_canvas_export_sync_and_download(
     client: httpx.AsyncClient, sessions: SessionFactory
 ) -> None:
     owner = user()
+
     def ports() -> tuple:
         return port("in", ParameterDirection.INPUT), port("out", ParameterDirection.OUTPUT)
 

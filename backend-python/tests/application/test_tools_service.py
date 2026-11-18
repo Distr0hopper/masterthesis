@@ -10,6 +10,7 @@ from app.application.commands.commands import ManualFormatLabel
 from app.application.exception.component_exceptions import (
     AlreadyPackagedError,
     ComponentKindMismatchError,
+    CwlNotValidError,
     ManualUploadCannotBeRepackagedError,
     PackagedCommitChangedError,
     PackagedToolCannotTakeUploadError,
@@ -19,9 +20,11 @@ from app.application.service.tools_service import ToolsService
 from app.domain.models.component import MAX_DESCRIPTION_LENGTH, Component, ComponentKind, ComponentSource
 from app.domain.models.component_domain import ComponentDomain
 from app.domain.models.parameter import Parameter, ParameterDirection
+from app.infrastructure.cwl.cwl_validator import CwlValidator
 from app.infrastructure.packaging.packaging_service_client import PackagingResult
 from tests.application.fake_unit_of_work import FakeUnitOfWork
 from tests.application.test_composite_workflows import FakeComponentsRepository
+from tests.conftest import AcceptingCwlValidator
 
 OWNER = uuid.uuid4()
 REPO = "https://github.com/movestore/thin-data"
@@ -66,12 +69,15 @@ class FakePackagingClient:
 
 
 def service(
-    *components: Component, packaging: FakePackagingClient | None = None
+    *components: Component, packaging: FakePackagingClient | None = None, validator: object | None = None
 ) -> tuple[ToolsService, FakeRepository]:
     repository = FakeRepository(*components)
     uow = FakeUnitOfWork(components=repository)
     components_service = ComponentsService(uow, None)  # type: ignore[arg-type]
-    return ToolsService(uow, components_service, packaging or FakePackagingClient()), repository  # type: ignore[arg-type]
+    tools_service = ToolsService(  # type: ignore[arg-type]
+        uow, components_service, packaging or FakePackagingClient(), validator or AcceptingCwlValidator()
+    )
+    return tools_service, repository
 
 
 def packaged(version: int, commit_sha: str, domains: tuple[str, ...] = ("animal_behavior",)) -> Component:
@@ -304,3 +310,19 @@ def test_a_repo_never_packaged_has_no_tool_to_version() -> None:
     tools_service, _ = service()
     preview = asyncio.run(tools_service.preview_package(REPO, OWNER))
     assert (preview.existing, preview.already_packaged) == (None, False)
+
+
+def test_a_packaged_tool_that_cwltool_rejects_is_neither_previewed_nor_saved() -> None:
+    # a packager bug would otherwise slip into the repository unnoticed
+    broken = TOOL_CWL.replace("doc: {doc}\n", "").replace("window: int", "window: integer")
+    tools_service, repository = service(packaging=FakePackagingClient(cwl=broken), validator=CwlValidator())
+
+    with pytest.raises(CwlNotValidError, match="integer"):
+        asyncio.run(tools_service.preview_package(REPO, OWNER))
+    with pytest.raises(CwlNotValidError):
+        asyncio.run(tools_service.create_from_url(REPO, ["animal_behavior"], None, OWNER))
+    assert repository.by_id == {}
+
+    # what the packager really writes passes
+    valid, _ = service(validator=CwlValidator())
+    assert asyncio.run(valid.preview_package(REPO, OWNER)).repo_name == "thin-data"

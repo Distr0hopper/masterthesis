@@ -9,6 +9,7 @@ from fastapi import Depends
 
 from app.application.commands.commands import ManualFormatLabel, WorkflowStepCommand, WorkflowStepCommandType
 from app.application.exception.component_exceptions import (
+    CwlNotValidError,
     ComponentDeprecatedError,
     ComponentKindMismatchError,
     ComponentNotFoundError,
@@ -57,6 +58,7 @@ from app.infrastructure.cwl.cwl_parser import (
     inject_cwl_version,
     same_cwl_content,
 )
+from app.infrastructure.cwl.cwl_validator import CwlValidator
 from app.infrastructure.cwl.workflow_generator import run_filenames
 from app.infrastructure.cwl.workflow_parser import (
     ArchiveStep,
@@ -332,11 +334,13 @@ class WorkflowsService:
         components_service: ComponentsService,
         tools_service: ToolsService,
         compatibility_service: CompatibilityService,
+        cwl_validator: CwlValidator,
     ):
         self.uow = uow
         self.components_service = components_service
         self.tools_service = tools_service
         self.compatibility_service = compatibility_service
+        self.cwl_validator = cwl_validator
 
     @staticmethod
     def get_service(
@@ -344,8 +348,9 @@ class WorkflowsService:
         components_service: Annotated[ComponentsService, Depends(ComponentsService.get_service)],
         tools_service: Annotated[ToolsService, Depends(ToolsService.get_service)],
         compatibility_service: Annotated[CompatibilityService, Depends(CompatibilityService.get_service)],
+        cwl_validator: Annotated[CwlValidator, Depends(CwlValidator.get_validator)],
     ) -> "WorkflowsService":
-        return WorkflowsService(uow, components_service, tools_service, compatibility_service)
+        return WorkflowsService(uow, components_service, tools_service, compatibility_service, cwl_validator)
 
     async def parse_workflow_upload(
         self,
@@ -380,6 +385,11 @@ class WorkflowsService:
         # every document the upload will persist can pull in type definitions, so scan the
         # pipeline, each nested workflow and each step file, not just the pipeline
         auxiliary, missing_imports = self._resolve_imports(self._plan_documents(plan, upload), upload.aux_files)
+        # what saving would refuse, shown before anything is configured - once the tree is
+        # complete: a missing step file or import is reported as just that, not as cwltool's
+        complete = not missing_imports and not (plan.missing_refs if upload.is_zip else overview.external_refs)
+        if complete:
+            await self._require_valid(upload)
 
         return WorkflowUploadPreview(
             is_zip=upload.is_zip,
@@ -650,6 +660,15 @@ class WorkflowsService:
         except ValueError:
             return []
 
+    async def _require_valid(self, upload: WorkflowUploadContent) -> None:
+        """cwltool --validate on the uploaded pipeline with every file of the archive beside
+        it - one run covers the nested workflows, the step files, the inline tools and what
+        they import, so the tools an upload creates are validated with it, not one by one."""
+        try:
+            await self.cwl_validator.validate(upload.root_filename, {**upload.aux_files, **upload.documents})
+        except ValueError as err:
+            raise CwlNotValidError("Uploaded workflow", str(err)) from err
+
     def _load_upload_content(self, content: bytes, filename: str | None) -> WorkflowUploadContent:
         """Auto-detects whether `content` is a .zip archive or a bare .cwl file and
         locates the one `class: Workflow` document within it - shared by
@@ -852,6 +871,7 @@ class WorkflowsService:
         auxiliary, missing_imports = self._resolve_imports(self._plan_documents(plan, upload), upload.aux_files)
         if missing_imports:
             raise MissingImportedFileError(missing_imports)
+        await self._require_valid(upload)
 
         # inline-only steps (ExpressionTool / inline Workflow) stay embedded in their
         # document and never become Components, so there is nothing to configure for them -

@@ -17,6 +17,7 @@ from app.application.exception.component_exceptions import (
     ComponentNameAlreadyExistsError,
     ComponentNotFoundError,
     ComponentUsedByOthersError,
+    CwlNotValidError,
     InvalidCwlError,
     ManualUploadCannotBeRepackagedError,
     MissingCommandPayloadError,
@@ -66,6 +67,10 @@ from app.domain.exception.login_code_exceptions import (
     OtpAttemptsExceededError,
     OtpCodeExpiredError,
 )
+
+
+async def _cwl_not_valid_handler(request: Request, exc: CwlNotValidError) -> JSONResponse:
+    return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content=ErrorResponse(detail=str(exc)).model_dump())
 
 
 async def _invalid_cwl_handler(request: Request, exc: InvalidCwlError) -> JSONResponse:
@@ -289,6 +294,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(OtpAttemptsExceededError, _otp_attempts_exceeded_handler)
     app.add_exception_handler(OtpRequestRateLimitedError, _otp_rate_limited_handler)
     app.add_exception_handler(InvalidCwlError, _invalid_cwl_handler)
+    app.add_exception_handler(CwlNotValidError, _cwl_not_valid_handler)
     app.add_exception_handler(PackagingFailedError, _packaging_failed_handler)
     app.add_exception_handler(PackagedCommitChangedError, _packaged_commit_changed_handler)
     app.add_exception_handler(PackagingServiceUnavailableError, _packaging_service_unavailable_handler)

@@ -27,6 +27,7 @@ from sqlalchemy.pool import NullPool  # noqa: E402
 from sqlmodel.ext.asyncio.session import AsyncSession  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
+from app.infrastructure.cwl.cwl_validator import CwlValidator  # noqa: E402
 from app.infrastructure.email.email_sender import EmailSender  # noqa: E402
 from app.infrastructure.format_service.format_service_client import FormatServiceClient  # noqa: E402
 
@@ -52,6 +53,15 @@ class OfflineFormatService:
         return {identifier: None for identifier in identifiers}
 
     async def check_compatibility(self, expected_format: str, actual_format: str, ontology_url: str) -> bool | None:
+        return None
+
+
+class AcceptingCwlValidator:
+    """cwltool --validate taking anything - the fixtures' CWL is minimal on purpose, and a
+    real validation per upload would make the suite slow. The tests about validation use
+    the real CwlValidator (see test_cwl_validation)."""
+
+    async def validate(self, root: str, files: dict[str, str]) -> None:
         return None
 
 
@@ -132,6 +142,7 @@ async def client(sessions: SessionFactory, emails: FakeEmailSender) -> AsyncGene
     app.dependency_overrides[get_db] = test_db
     app.dependency_overrides[EmailSender.get_sender] = lambda: emails
     app.dependency_overrides[FormatServiceClient.get_client] = OfflineFormatService
+    app.dependency_overrides[CwlValidator.get_validator] = AcceptingCwlValidator
     # ASGITransport runs no lifespan - the app's startup migrations stay out of it
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         yield client

@@ -10,6 +10,8 @@ import httpx
 import pytest
 
 from app.application.exception.component_exceptions import PackagingServiceUnavailableError
+from app.infrastructure.cwl.cwl_validator import CwlValidator
+from app.main import app
 from app.infrastructure.packaging.packaging_service_client import PackagingServiceClient
 from tests.api.test_workflow_archives import unresolved_runs
 from tests.conftest import SessionFactory
@@ -143,6 +145,50 @@ async def create_workflow(
         files={"file": ("pipeline.zip", content)},
         headers=headers,
     )
+
+
+@pytest.fixture
+def validating() -> None:
+    """The real cwltool --validate instead of the accepting one every other test uses."""
+    app.dependency_overrides[CwlValidator.get_validator] = CwlValidator
+
+
+async def test_an_invalid_tool_is_refused_in_the_preview_and_on_save(
+    client: httpx.AsyncClient, sessions: SessionFactory, validating: None
+) -> None:
+    owner = user()
+    await save(sessions, owner)
+    invalid = TOOL_CWL.replace("type: double", "type: dubble")
+
+    preview = await client.post(
+        "/tools/parse", files={"cwlFile": ("tool.cwl", invalid.encode())}, headers=bearer(owner)
+    )
+    assert preview.status_code == 400
+    assert "cwltool --validate" in preview.json()["detail"] and "dubble" in preview.json()["detail"]
+
+    assert (await create_tool(client, bearer(owner), invalid)).status_code == 400
+    assert (await client.get("/components/mine", headers=bearer(owner))).json()["unpublished"]["content"] == []
+    # the same tool, valid, goes through
+    assert (await create_tool(client, bearer(owner))).status_code == 201
+
+
+async def test_an_invalid_workflow_archive_is_refused_in_the_preview_and_on_save(
+    client: httpx.AsyncClient, sessions: SessionFactory, validating: None
+) -> None:
+    owner = user()
+    await save(sessions, owner)
+    # the step file is fine on its own - the pipeline wires a port type that isn't one
+    invalid = archive({"pipeline.cwl": PIPELINE.replace("tracks: File", "tracks: Fiel"), "clean-tracks.cwl": TOOL_CWL})
+    config = [{"stepId": "step_clean", "name": "clean-tracks", "domains": ["animal_behavior"]}]
+
+    preview = await client.post("/workflows/parse", files={"file": ("pipeline.zip", invalid)}, headers=bearer(owner))
+    assert preview.status_code == 400
+    assert "Uploaded workflow CWL is not valid" in preview.json()["detail"]
+
+    assert (await create_workflow(client, bearer(owner), invalid, config)).status_code == 400
+    assert (await client.get("/components/mine", headers=bearer(owner))).json()["unpublished"]["content"] == []
+    valid = archive({"pipeline.cwl": PIPELINE, "clean-tracks.cwl": TOOL_CWL})
+    assert (await create_workflow(client, bearer(owner), valid, config)).status_code == 201
 
 
 async def test_a_workflow_archive_creates_its_new_tools_along(

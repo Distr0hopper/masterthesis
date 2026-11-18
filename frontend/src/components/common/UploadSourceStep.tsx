@@ -54,7 +54,12 @@ export function UploadSourceStep({
         </p>
       )}
 
-      {error && <p className="rounded-md bg-error px-3 py-2 text-sm text-error-foreground">{error}</p>}
+      {/* pre-wrap: cwltool's report is line by line, indented to the part of the document it is about */}
+      {error && (
+        <p className="whitespace-pre-wrap break-words rounded-md bg-error px-3 py-2 text-sm text-error-foreground">
+          {error}
+        </p>
+      )}
 
       {issues.map((issue, index) => (
         <div key={index} className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">

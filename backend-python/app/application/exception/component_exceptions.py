@@ -8,6 +8,14 @@ class ComponentNotFoundError(Exception):
         super().__init__(f"{kind} {component_id} not found")
 
 
+class CwlNotValidError(Exception):
+    """cwltool --validate rejected CWL as it arrived - the repository stores none it does
+    not accept, so every export is made of valid documents."""
+
+    def __init__(self, context: str, report: str) -> None:
+        super().__init__(f"{context} CWL is not valid (cwltool --validate):\n{report}")
+
+
 class InvalidCwlError(Exception):
     def __init__(self, context: str, reason: str) -> None:
         super().__init__(f"{context} CWL could not be parsed: {reason}")

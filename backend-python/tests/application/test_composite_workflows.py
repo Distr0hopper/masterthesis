@@ -67,6 +67,7 @@ from app.domain.models.workflow import Workflow
 from app.domain.models.workflow_step import StepMatchStatus, WorkflowStep
 from app.infrastructure.cwl.cwl_parser import extract_parameters
 from tests.application.fake_unit_of_work import FakeUnitOfWork
+from tests.conftest import AcceptingCwlValidator
 
 OWNER = uuid.uuid4()
 OWNER_USER = User(id=OWNER, email="owner@example.com")
@@ -276,9 +277,11 @@ def services(*components: Component) -> tuple[ComponentsService, WorkflowsServic
         components=repository, workflows=FakeWorkflowsRepository(repository), favorites=FakeFavoritesRepository()
     )
     components_service = ComponentsService(uow, None)  # type: ignore[arg-type]
-    tools_service = ToolsService(uow, components_service, None)  # type: ignore[arg-type]
+    tools_service = ToolsService(uow, components_service, None, AcceptingCwlValidator())  # type: ignore[arg-type]
     compatibility_service = CompatibilityService(uow, FORMAT_SERVICE)  # type: ignore[arg-type]
-    workflows_service = WorkflowsService(uow, components_service, tools_service, compatibility_service)  # type: ignore[arg-type]
+    workflows_service = WorkflowsService(  # type: ignore[arg-type]
+        uow, components_service, tools_service, compatibility_service, AcceptingCwlValidator()
+    )
     return components_service, workflows_service, repository
 
 

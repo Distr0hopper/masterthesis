@@ -9,6 +9,7 @@ from app.application.commands.registry import CommandSpec, is_packaged_tool_owne
 from app.application.exception.component_exceptions import (
     AlreadyPackagedError,
     ComponentKindMismatchError,
+    CwlNotValidError,
     InvalidCwlError,
     ManualUploadCannotBeRepackagedError,
     PackagedToolCannotTakeUploadError,
@@ -29,6 +30,8 @@ from app.infrastructure.cwl.cwl_parser import (
     extract_docker_pull,
     extract_dockerfile_content,
 )
+from app.infrastructure.cwl.cwl_validator import CwlValidator
+from app.infrastructure.cwl.workflow_generator import cwl_filename_for
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
 from app.infrastructure.packaging.packaging_service_client import PackagingResult, PackagingServiceClient
 
@@ -81,18 +84,35 @@ class ToolsService:
         uow: UnitOfWork,
         components_service: ComponentsService,
         packaging_client: PackagingServiceClient,
+        cwl_validator: CwlValidator,
     ):
         self.uow = uow
         self.components_service = components_service
         self.packaging_client = packaging_client
+        self.cwl_validator = cwl_validator
 
     @staticmethod
     def get_service(
         uow: Annotated[UnitOfWork, Depends(SqlUnitOfWork.get_unit_of_work)],
         components_service: Annotated[ComponentsService, Depends(ComponentsService.get_service)],
         packaging_client: Annotated[PackagingServiceClient, Depends(PackagingServiceClient.get_client)],
+        cwl_validator: Annotated[CwlValidator, Depends(CwlValidator.get_validator)],
     ) -> "ToolsService":
-        return ToolsService(uow, components_service, packaging_client)
+        return ToolsService(uow, components_service, packaging_client, cwl_validator)
+
+    async def require_valid(self, name: str | None, cwl_content: str, files: dict[str, str], context: str) -> None:
+        """cwltool --validate on a tool as it arrives - with the files it imports beside it.
+        Every use case storing a tool's own CWL runs it first, outside the unit of work;
+        a workflow upload validates its tools as part of its whole tree instead."""
+        root = cwl_filename_for(name or "tool")
+        try:
+            await self.cwl_validator.validate(root, {**files, root: cwl_content})
+        except ValueError as err:
+            raise CwlNotValidError(context, str(err)) from err
+
+    @staticmethod
+    def _files_of(tool: Component) -> dict[str, str]:
+        return {file.path: file.content for file in tool.files}
 
     async def parse_cwl(self, content: bytes) -> ToolDetails:
         """Read an uploaded .cwl into everything the UI needs to preview it, without
@@ -103,7 +123,10 @@ class ToolsService:
         The preview is what gets saved: create_manual reads the document through the same
         read_tool_details.
         """
-        return await self.read_tool_details(self.decode_upload(content), "Uploaded", ComponentSource.MANUAL_UPLOAD)
+        cwl_content = self.decode_upload(content)
+        # the preview shows what saving would refuse, before anything is configured
+        await self.require_valid(None, cwl_content, {}, "Uploaded")
+        return await self.read_tool_details(cwl_content, "Uploaded", ComponentSource.MANUAL_UPLOAD)
 
     @staticmethod
     def decode_upload(content: bytes) -> str:
@@ -124,6 +147,7 @@ class ToolsService:
         lineage that is the newest version the caller may read - see _latest_visible_version.
         """
         result = await self.packaging_client.package(repo_url)
+        await self.require_valid(result.repo_name, result.cwl, {}, "CLI-generated")
         # the README description, like create_from_url saves it when no override is given
         parsed = await self.read_tool_details(
             result.cwl, "CLI-generated", ComponentSource.AUTOMATED_PACKAGING, description=result.description
@@ -223,6 +247,7 @@ class ToolsService:
         context: str = "Uploaded",
         format_labels: list[ManualFormatLabel] | None = None,
     ) -> Component:
+        await self.require_valid(tool.name, tool.cwl_content, self._files_of(tool), context)
         await self.prepare(tool, context)
         async with self.uow:
             await self.create_tool(tool, format_labels)
@@ -262,7 +287,9 @@ class ToolsService:
         self, tool: Component, format_labels: list[ManualFormatLabel] | None = None
     ) -> Component:
         versions = await self.uow.components.find_versions_by_name(tool.name)
-        await self.prepare(tool, f"v{versions[-1].version + 1 if versions else 1}")
+        context = f"v{versions[-1].version + 1 if versions else 1}"
+        await self.require_valid(tool.name, tool.cwl_content, self._files_of(tool), context)
+        await self.prepare(tool, context)
         async with self.uow:
             await self._add_version(tool, format_labels)
             await self.uow.commit()

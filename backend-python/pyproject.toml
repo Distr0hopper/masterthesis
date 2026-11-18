@@ -12,6 +12,7 @@ dependencies = [
     "alembic>=1.18.5",
     "asyncpg>=0.31.0",
     "bcrypt>=5.0.0",
+    "cwltool>=3.3.20261106131234",
     "email-validator>=2.3.0",
     "fastapi>=0.141.1",
     "greenlet>=3.5.4",

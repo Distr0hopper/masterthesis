@@ -2,12 +2,14 @@
 
 Closed model: a fixed number of users, each sends its next request only after the answer
 and a think time of 1-5 s (uniform, mean 3 s). After each think time the user picks one of
-four operations, weighted 40/35/20/5:
+five operations, weighted 40/30/20/5/5:
 
   search         GET  /components   palette search as the builder sends it: 20 items with
                                     ports, ranked against the components on the canvas
   details        GET  /components/{id}
   compatibility  POST /compatibility  one connection, as the builder checks each edge
+  download       GET  /components/{id}/download  a published component with its whole tree,
+                                    without a token, as FR7 offers it without an account
   export         GET  /workflow-drafts/{id}/export  the user's own copy of the case study
 
 Every simulated user is its own test account (benchmark/output/users.json, written by
@@ -103,7 +105,7 @@ class BuilderUser(HttpUser):
             params["search"] = term
         self.client.get("/components", params=params, headers=self.headers, name="search")
 
-    @task(35)
+    @task(30)
     def details(self):
         component_id = random.choice(self.catalog["ids"])
         self.client.get(f"/components/{component_id}", headers=self.headers, name="details")
@@ -113,6 +115,11 @@ class BuilderUser(HttpUser):
         (source, source_port), (target, target_port) = random.choice(self.catalog["outputs"]), random.choice(self.catalog["inputs"])
         connection = {"sourceComponentId": source, "sourcePort": source_port, "targetComponentId": target, "targetPort": target_port}
         self.client.post("/compatibility", json={"connections": [connection]}, headers=self.headers, name="compatibility")
+
+    @task(5)
+    def download(self):
+        component_id = random.choice(self.catalog["ids"])
+        self.client.get(f"/components/{component_id}/download", name="download")
 
     @task(5)
     def export(self):

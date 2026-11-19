@@ -1,0 +1,427 @@
+{
+  "nodes": [
+    {
+      "id": "5ecf6efb-e05e-4003-b37f-59320cda7a64-1795084114073",
+      "type": "componentNode",
+      "position": {
+        "x": 248,
+        "y": 233
+      },
+      "data": {
+        "componentId": "5ecf6efb-e05e-4003-b37f-59320cda7a64",
+        "kind": "tool",
+        "label": "RemoveOutliers",
+        "domains": [
+          "animal_behavior"
+        ],
+        "parameters": [
+          {
+            "id": "3d38b407-b83c-4c45-b607-80f2757c0399",
+            "name": "input_rds",
+            "cwlType": "File",
+            "defaultValue": null,
+            "description": "Input RDS file (MoveStack or move2 object)",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": true,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "8703544f-679c-41d9-bae6-8c7705f9b918",
+            "name": "maxspeed",
+            "cwlType": "double",
+            "defaultValue": null,
+            "description": "Insert maximum speed (in m/s)",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "d5c37dba-37bd-4d38-8e27-7c709cd19d30",
+            "name": "MBremove",
+            "cwlType": "boolean",
+            "defaultValue": "true",
+            "description": "Tick if you want to remove locations that have been flagged as outliers in Movebank. (Note that they could already have been filtered out during upload with the Movebank App.)",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "d50aaa4c-7743-4858-9004-7da9f9a91b0a",
+            "name": "FUTUREremove",
+            "cwlType": "boolean",
+            "defaultValue": "true",
+            "description": "Tick if you want to remove locations with future timestamps.",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "38e7713e-109a-4b2a-b0b9-f0b86b9c5499",
+            "name": "accuracy_var",
+            "cwlType": "string",
+            "defaultValue": null,
+            "description": "Provide the exact name of a variable indicating location error in your data set. All values must be numeric and use consistent units. If unsure, please run the first App in your workflow and check the variable names in the Output Details overview. In Movebank, location error is typically stored as `location error numerical` (in m).",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "47c167d6-1165-403b-a605-8804ad61b12a",
+            "name": "minaccuracy",
+            "cwlType": "double",
+            "defaultValue": null,
+            "description": "Insert the maximum location error (in the same unit as the location error values) that you find acceptable. All higher values will be filtered out.",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "57e3fef3-f416-4497-b95f-3d624c09e147",
+            "name": "output_rds",
+            "cwlType": "File",
+            "defaultValue": null,
+            "description": null,
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": true,
+            "direction": "output",
+            "directionDisplay": "Output"
+          },
+          {
+            "id": "149377ec-124a-4071-aa61-b586539d2225",
+            "name": "artifacts",
+            "cwlType": "File[]",
+            "defaultValue": null,
+            "description": null,
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": null,
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": true,
+            "direction": "output",
+            "directionDisplay": "Output"
+          }
+        ],
+        "parameterValues": {}
+      },
+      "measured": {
+        "width": 260,
+        "height": 250
+      },
+      "selected": false
+    },
+    {
+      "id": "e66f51e7-6d6b-4391-a1d3-4cf00757d8b9-1795084123490",
+      "type": "componentNode",
+      "position": {
+        "x": 611.3333333333333,
+        "y": 227.16666666666674
+      },
+      "data": {
+        "componentId": "e66f51e7-6d6b-4391-a1d3-4cf00757d8b9",
+        "kind": "tool",
+        "label": "write-shapefile-lines",
+        "domains": [
+          "animal_behavior",
+          "earth_observation"
+        ],
+        "parameters": [
+          {
+            "id": "f216d7c4-e3e1-4263-bec4-a7b8faf26326",
+            "name": "input_rds",
+            "cwlType": "File",
+            "defaultValue": null,
+            "description": "Input RDS file (MoveStack or move2 object)",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": true,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "ce0a71cb-cdf1-4269-9eca-ac3b1adf3c35",
+            "name": "file.name",
+            "cwlType": "string",
+            "defaultValue": "moveapps-shapefile",
+            "description": "Insert a file name for your shapefile folder(s) and files, without spaces. Defaults to `moveapps-shapefile`",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "0d759ebe-677a-4e63-a1bc-2004eb456bb7",
+            "name": "pts",
+            "cwlType": "boolean",
+            "defaultValue": "true",
+            "description": "Select if you want to create a zipped set of shapefiles containing the points of the data set.",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "c16a362f-9f19-4021-86e7-f67a20141d21",
+            "name": "seg",
+            "cwlType": "boolean",
+            "defaultValue": "false",
+            "description": "Select if you want to create a zipped set of shapefiles containing the line segements of the data set.",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "9909ebb1-5add-48ab-b000-f456a2d12bc4",
+            "name": "lins",
+            "cwlType": "boolean",
+            "defaultValue": "false",
+            "description": "Select if you want to create a zipped set of shapefiles containing the full lines per track of the data set.",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "31de5eae-e955-4289-ab48-b3f43aab0c27",
+            "name": "gpkg",
+            "cwlType": "boolean",
+            "defaultValue": "false",
+            "description": "Select if you want additional *.gpkg files created for the selected shapefiles (points, segments, lines).",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "00bef9ec-bd95-4450-ad69-c83d91d9ec6e",
+            "name": "output_rds",
+            "cwlType": "File",
+            "defaultValue": null,
+            "description": null,
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": true,
+            "direction": "output",
+            "directionDisplay": "Output"
+          },
+          {
+            "id": "933dafe6-c895-4f99-96cf-884e1af1589e",
+            "name": "lines_gpkg",
+            "cwlType": "File",
+            "defaultValue": null,
+            "description": "One LINESTRING per track (EPSG:4326), track attributes kept. Written when lins and gpkg are both set.",
+            "format": "https://dfg-sos.github.io/ontologies/eo-formats#GeoPackage",
+            "formatLabel": "GeoPackage",
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": "ontology",
+            "acceptsManualFormatLabel": false,
+            "direction": "output",
+            "directionDisplay": "Output"
+          },
+          {
+            "id": "79183faf-5d65-4551-b88a-d2a164934852",
+            "name": "artifacts",
+            "cwlType": "File[]",
+            "defaultValue": null,
+            "description": null,
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": true,
+            "direction": "output",
+            "directionDisplay": "Output"
+          }
+        ],
+        "parameterValues": {}
+      },
+      "measured": {
+        "width": 262,
+        "height": 290
+      },
+      "selected": false,
+      "dragging": false
+    },
+    {
+      "id": "a4a71e78-e80c-412e-92b6-df6a37f16d23-1795084222390",
+      "type": "componentNode",
+      "position": {
+        "x": 980.6666666666665,
+        "y": 215.91666666666674
+      },
+      "data": {
+        "componentId": "a4a71e78-e80c-412e-92b6-df6a37f16d23",
+        "kind": "tool",
+        "label": "max-line-length",
+        "domains": [
+          "domain_agnostic"
+        ],
+        "parameters": [
+          {
+            "id": "31fd72b0-b8ef-4833-a5cc-d526b21360fa",
+            "name": "lines",
+            "cwlType": "File",
+            "defaultValue": null,
+            "description": "Vector file with one line per feature (LineString or MultiLineString)",
+            "format": "https://dfg-sos.github.io/ontologies/eo-formats#Vector",
+            "formatLabel": "Vector (GIS)",
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": "ontology",
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "5da3d713-25d4-4cda-998c-d7feef34b0f2",
+            "name": "idField",
+            "cwlType": "string",
+            "defaultValue": null,
+            "description": "Attribute that names the longest feature in the result. The feature id is used when omitted or not found",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "input",
+            "directionDisplay": "Input"
+          },
+          {
+            "id": "4d974651-68b5-4a60-8c67-1fcd8f7f6ea0",
+            "name": "maxLengthKm",
+            "cwlType": "double",
+            "defaultValue": null,
+            "description": "Length of the longest line in kilometres (geodesic, WGS84)",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "output",
+            "directionDisplay": "Output"
+          },
+          {
+            "id": "6a632d32-b126-4690-a881-3898303f463f",
+            "name": "longestFeature",
+            "cwlType": "string",
+            "defaultValue": null,
+            "description": "idField value (or feature id) of the longest line",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": false,
+            "direction": "output",
+            "directionDisplay": "Output"
+          },
+          {
+            "id": "84dfc325-76d5-4334-b1fc-50e32fdf6cc0",
+            "name": "result",
+            "cwlType": "File",
+            "defaultValue": null,
+            "description": "All of the above as JSON, plus the number of lines read",
+            "format": null,
+            "formatLabel": null,
+            "ontologyUrl": "https://dfg-sos.github.io/ontologies/eo-formats.owl",
+            "formatLabelSource": null,
+            "acceptsManualFormatLabel": true,
+            "direction": "output",
+            "directionDisplay": "Output"
+          }
+        ],
+        "parameterValues": {}
+      },
+      "measured": {
+        "width": 260,
+        "height": 209
+      },
+      "selected": false,
+      "dragging": false
+    }
+  ],
+  "edges": [
+    {
+      "type": "componentEdge",
+      "style": {
+        "stroke": "#093d79",
+        "strokeWidth": 2
+      },
+      "markerEnd": {
+        "type": "arrowclosed",
+        "color": "#093d79",
+        "width": 18,
+        "height": 18
+      },
+      "animated": false,
+      "source": "5ecf6efb-e05e-4003-b37f-59320cda7a64-1795084114073",
+      "sourceHandle": "output_rds",
+      "target": "e66f51e7-6d6b-4391-a1d3-4cf00757d8b9-1795084123490",
+      "targetHandle": "input_rds",
+      "id": "xy-edge__5ecf6efb-e05e-4003-b37f-59320cda7a64-1795084114073output_rds-e66f51e7-6d6b-4391-a1d3-4cf00757d8b9-1795084123490input_rds"
+    },
+    {
+      "type": "componentEdge",
+      "style": {
+        "stroke": "#093d79",
+        "strokeWidth": 2
+      },
+      "markerEnd": {
+        "type": "arrowclosed",
+        "color": "#093d79",
+        "width": 18,
+        "height": 18
+      },
+      "animated": false,
+      "source": "e66f51e7-6d6b-4391-a1d3-4cf00757d8b9-1795084123490",
+      "sourceHandle": "lines_gpkg",
+      "target": "a4a71e78-e80c-412e-92b6-df6a37f16d23-1795084222390",
+      "targetHandle": "lines",
+      "id": "xy-edge__e66f51e7-6d6b-4391-a1d3-4cf00757d8b9-1795084123490lines_gpkg-a4a71e78-e80c-412e-92b6-df6a37f16d23-1795084222390lines"
+    }
+  ]
+}

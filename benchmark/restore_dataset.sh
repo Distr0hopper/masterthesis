@@ -12,3 +12,12 @@ docker compose exec -T postgres psql -q -U moveapps -d postgres \
 docker compose exec -T postgres pg_restore -U moveapps -d component_repository --no-owner < "$DUMP"
 docker compose start backend login-code-purge >/dev/null 2>&1
 benchmark/wait_healthy.sh
+
+# nginx resolves "backend" only once, when it starts. Should the backend come back under
+# another address, nginx would send /api/ to whichever container has the old one now -
+# only our backend's /health reports the database
+if ! curl -s localhost:8080/api/health | grep -q '"database"'; then
+  docker compose restart frontend >/dev/null 2>&1
+  sleep 2
+  curl -s localhost:8080/api/health | grep -q '"database"' || { echo "nginx does not reach the backend" >&2; exit 1; }
+fi

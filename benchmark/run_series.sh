@@ -35,13 +35,13 @@ for users in $LEVELS; do
     name="u${users}-r${run}"
     echo "== $name $(date +%H:%M:%S)"
     sut benchmark/restore_dataset.sh
-    sut "nohup sh -c 'while true; do docker stats --no-stream --format \"{{json .}}\" | sed \"s/^/\$(date +%s) /\"; sleep 3; done' > ~/stats-$name.log 2>&1 < /dev/null & echo \$! > ~/stats.pid"
+    sut benchmark/stats_start.sh "$name"
     vmstat -t 5 > "$OUT/$name-vmstat.log" & vmstat_pid=$!
     "$LOCUST" -f benchmark/locustfile.py --host "$API" --headless --processes "$PROCESSES" \
       -u "$users" -r "$SPAWN_RATE" -t "$DURATION" --only-summary \
       --csv "$OUT/$name" --csv-full-history > "$OUT/$name-locust.log" 2>&1 || echo "locust exited with $? ($name)"
     kill "$vmstat_pid" 2>/dev/null || true
-    sut 'kill $(cat ~/stats.pid) 2>/dev/null; true'
+    sut benchmark/stats_stop.sh
     scp -q "$SUT:~/stats-$name.log" "$OUT/$name-docker-stats.log" && sut "rm -f ~/stats-$name.log"
   done
 done

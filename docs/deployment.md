@@ -162,7 +162,7 @@ Für Verbindungen **zwischen** Containern braucht man `ports` nicht, das läuft 
 **Wo stehen die Umgebungsvariablen im Container?** In keiner Datei, weder in einer `.env` noch in `.bashrc`. Umgebungsvariablen sind eine Eigenschaft eines **Prozesses**:
 1. Compose baut beim Start aus `env_file` und `environment:` eine Liste `NAME=Wert`.
 2. Docker speichert sie in der Konfiguration des Containers (sichtbar mit `docker inspect`, unter `Config.Env`).
-3. Docker startet den Hauptprozess (`uvicorn` aus dem `CMD`) und übergibt ihm die Liste direkt. Eine Shell ist nicht beteiligt.
+3. Docker startet den Hauptprozess aus dem `CMD` und übergibt ihm die Liste direkt. Beim Backend ist das eine kurze `sh -c`, die zuerst migriert und sich dann per `exec` durch `uvicorn` ersetzt. Die Variablen erbt `uvicorn` unverändert, eine `.bashrc` o. Ä. liest diese Shell nicht.
 
 Ansehen kann man sie mit `docker compose exec backend env`. Unter Linux liegen sie für jeden Prozess in `/proc/<prozessnummer>/environ`.
 
@@ -264,7 +264,7 @@ COPY config ./config
 COPY app ./app
 ```
 Der eigentliche Code:
-- Alembic für die Migrationen, die das Backend beim Start ausführt (`AUTO_MIGRATE`). Es liest `alembic.ini` aus dem Arbeitsverzeichnis.
+- Alembic für die Migrationen, die der Container vor dem Start der Worker ausführt (siehe `CMD`). Es liest `alembic.ini` aus dem Arbeitsverzeichnis.
 - `config/domains.json` wird zur Laufzeit gelesen.
 - Im Image entsteht dieselbe Struktur wie in `backend-python/`, nur unter `/app`.
 
@@ -278,9 +278,14 @@ Das Programm läuft als normaler Nutzer statt als `root`. Hätte die App eine L�
 
 ```dockerfile
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+ENV AUTO_MIGRATE=false
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 8"]
 ```
-Der Startbefehl, wie `make run`, nur ohne `--reload`. `--host 0.0.0.0` heißt „nimm Verbindungen von überall an“. Mit dem lokalen Standard `127.0.0.1` wäre uvicorn nur innerhalb des eigenen Containers erreichbar.
+Der Startbefehl, wie `make run`, nur ohne `--reload` und mit 8 Worker-Prozessen. `--host 0.0.0.0` heißt „nimm Verbindungen von überall an“. Mit dem lokalen Standard `127.0.0.1` wäre uvicorn nur innerhalb des eigenen Containers erreichbar.
+
+- **8 Worker:** Ein Python-Prozess nutzt praktisch nur einen CPU-Kern. Mit einem einzigen Worker war das Backend unter Last früh gesättigt. Jeder Worker hat seinen eigenen Connection-Pool (`pool_size=5`, `max_overflow=5` in `app/infrastructure/db/session.py`), zusammen also höchstens 8 × 10 = 80 Verbindungen, unter Postgres' Standardgrenze von 100. Auch prozessweite Zustände wie der Kompatibilitäts-Cache und der Ausfall-Merker des Format-Service-Clients gibt es pro Worker.
+- **Migration vorab:** Jeder Worker durchläuft beim Start den `lifespan` von FastAPI, der mit `AUTO_MIGRATE` migriert. Acht Worker würden eine neue Revision gleichzeitig anwenden. Deshalb migriert die Shell einmal mit `alembic upgrade head`, bevor uvicorn startet, und `AUTO_MIGRATE=false` hält die Worker davon ab. Weil `env_file` das `ENV` des Images überschreibt, setzt `docker-compose.yml` den Wert beim Backend zusätzlich unter `environment:`. `make run` migriert weiter selbst.
+- **`exec`** ersetzt die Shell durch uvicorn. So ist uvicorn wieder der Hauptprozess, und `docker compose stop` erreicht es direkt mit dem Signal zum Beenden.
 
 ---
 

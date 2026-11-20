@@ -15,8 +15,8 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-# migrations run on startup (AUTO_MIGRATE) and read alembic.ini from the working directory;
-# config/domains.json is read at runtime
+# migrations run once before the workers start (see CMD) and read alembic.ini from the
+# working directory; config/domains.json is read at runtime
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY config ./config
@@ -26,4 +26,8 @@ RUN useradd --create-home --uid 1000 api
 USER api
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 8 worker processes - one saturated early under load. Each runs the lifespan, so the
+# migrations run here once instead: with AUTO_MIGRATE, 8 workers would race to apply the
+# same revision. AUTO_MIGRATE=false keeps them from trying; `make run` still migrates.
+ENV AUTO_MIGRATE=false
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 8"]

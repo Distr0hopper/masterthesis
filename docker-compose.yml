@@ -31,6 +31,9 @@ services:
       PACKAGING_SERVICE_URL: http://packaging-service:8000/api/v1
       FORMAT_SERVICE_URL: http://format-service:8000/api/v1
       CORS_ORIGIN: http://localhost:8080
+      # the image's CMD migrates once before starting its 8 workers - .env's
+      # AUTO_MIGRATE=true would have each worker migrate again (see Dockerfile)
+      AUTO_MIGRATE: "false"
     depends_on:
       postgres:
         condition: service_healthy

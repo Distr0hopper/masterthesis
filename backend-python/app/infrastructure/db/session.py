@@ -7,7 +7,9 @@ from app.config import get_settings
 
 settings = get_settings()
 
-engine = create_async_engine(settings.database_url)
+# per process: the container runs 8 uvicorn workers, so at most 8 x (5 + 5) = 80
+# connections - under Postgres' default max_connections of 100
+engine = create_async_engine(settings.database_url, pool_size=5, max_overflow=5)
 async_session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 #: session.info keys: a unit of work is open on the session / it has written something

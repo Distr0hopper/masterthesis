@@ -5,7 +5,7 @@ import json
 
 import httpx
 
-from app.infrastructure.format_service.format_service_client import FormatServiceClient
+from app.infrastructure.format_service.format_service_client import FormatServiceClient, OutageMarker
 
 EO = "https://dfg-sos.github.io/ontologies/eo-formats.owl"
 GEOTIFF = "https://dfg-sos.github.io/ontologies/eo-formats#GeoTIFF"
@@ -45,3 +45,73 @@ def test_a_failing_service_is_no_answer_not_an_error():
     client = _client(handler)
     assert asyncio.run(client.get_format_label(GEOTIFF, EO)) is None
     assert asyncio.run(client.check_compatibility(GEOTIFF, COG, EO)) is None
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _counting_client(handler, outage: OutageMarker) -> tuple[FormatServiceClient, list[httpx.Request]]:
+    calls: list[httpx.Request] = []
+
+    def counting(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return handler(request)
+
+    client = FormatServiceClient(
+        "http://format/api/v1", timeout=5, transport=httpx.MockTransport(counting), outage=outage
+    )
+    return client, calls
+
+
+def test_after_an_outage_the_service_is_not_asked_until_the_cooldown_is_over():
+    clock = _Clock()
+    up = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if not up:
+            raise httpx.ReadTimeout("hangs", request=request)
+        return httpx.Response(200, json={"compatible": True, "label": "GeoTIFF"})
+
+    client, calls = _counting_client(handler, OutageMarker(cooldown=30, clock=clock))
+
+    assert asyncio.run(client.check_compatibility(GEOTIFF, COG, EO)) is None
+    # marked down: neither kind of request reaches the service
+    assert asyncio.run(client.check_compatibility(GEOTIFF, COG, EO)) is None
+    assert asyncio.run(client.resolve_labels({GEOTIFF, COG}, EO)) == {GEOTIFF: None, COG: None}
+    assert len(calls) == 1
+
+    up = True
+    clock.now = 30
+    assert asyncio.run(client.check_compatibility(GEOTIFF, COG, EO)) is True
+    assert asyncio.run(client.get_format_label(GEOTIFF, EO)) == "GeoTIFF"
+    assert len(calls) == 3
+
+
+def test_a_retry_that_fails_again_marks_the_service_down_anew():
+    clock = _Clock()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    client, calls = _counting_client(handler, OutageMarker(cooldown=30, clock=clock))
+    asyncio.run(client.check_compatibility(GEOTIFF, COG, EO))
+    clock.now = 30
+    asyncio.run(client.check_compatibility(GEOTIFF, COG, EO))
+    clock.now = 59
+    asyncio.run(client.check_compatibility(GEOTIFF, COG, EO))
+    assert len(calls) == 2
+
+
+def test_an_error_answer_is_no_outage():
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"detail": {"unknown_formats": [GEOTIFF]}})
+
+    client, calls = _counting_client(handler, OutageMarker(cooldown=30, clock=_Clock()))
+    asyncio.run(client.check_compatibility(GEOTIFF, COG, EO))
+    asyncio.run(client.check_compatibility(GEOTIFF, COG, EO))
+    assert len(calls) == 2

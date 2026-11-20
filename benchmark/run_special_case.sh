@@ -38,8 +38,14 @@ probe D 30
 sut "docker compose start format-service >/dev/null 2>&1"
 
 echo "== E: format service hangs (10 checks, each may wait for the 30 s timeout)"
-sut "docker compose pause format-service >/dev/null 2>&1 && docker compose restart backend >/dev/null 2>&1 && benchmark/wait_healthy.sh"
+# `docker compose pause` does not hang: a paused container refuses connections at once. A
+# stand-in takes the service's name on the compose network, accepts every connection and
+# never answers - an overloaded service, not a missing one.
+sut "docker compose stop format-service >/dev/null 2>&1 && docker run -d --rm --name fs-blackhole \
+  --network \$(basename \$PWD)_default --network-alias format-service --entrypoint python component-repository-backend \
+  -c 'import socket; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((\"\", 8000)); s.listen(256); held=[]
+while True: held.append(s.accept())' >/dev/null && docker compose restart backend >/dev/null 2>&1 && benchmark/wait_healthy.sh"
 probe E 10
-sut "docker compose unpause format-service >/dev/null 2>&1"
+sut "docker rm -f fs-blackhole >/dev/null && docker compose start format-service >/dev/null 2>&1 && docker compose restart backend >/dev/null 2>&1 && benchmark/wait_healthy.sh"
 
 echo "done: $OUT"

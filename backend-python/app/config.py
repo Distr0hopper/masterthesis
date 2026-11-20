@@ -45,7 +45,12 @@ class Settings(BaseSettings):
 
     # SOS File Format Service - resolves CWL `format` identifiers to labels
     format_service_url: str = "http://localhost:8001/api/v1"
-    format_service_timeout: float = 30.0
+    # seconds per request - a hanging service must not hold up the builder; even the first
+    # request for an ontology (download + parse) took ~0.6 s in the benchmark
+    format_service_timeout: float = 2.0
+    # seconds the backend stops asking after the service was unreachable, answering
+    # "unverified" at once - otherwise every format question waits out the timeout
+    format_service_outage_cooldown: float = 30.0
 
     @property
     def database_url(self) -> str:

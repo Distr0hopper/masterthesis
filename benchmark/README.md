@@ -136,8 +136,7 @@ Ergebnis in `output/special-<Zeit>/`: je Fall eine JSON-Datei (`A.jsonl` … `E.
 Ein kurzer Lauf prüft den ganzen Ablauf, bevor die Reihe Stunden belegt:
 
 ```bash
-API=http://registry-server.cloud.descartes.tools:8080/api OUT=benchmark/output/smoke \
-  benchmark/run_series.sh 10 1
+OUT=benchmark/output/smoke benchmark/run_series.sh 10 1
 ```
 
 Danach prüfen: keine Fehler in `u10-r1_failures.csv`, Rohdateien `u10-r1_raw_*.csv` vorhanden, Lastgenerator in `u10-r1-vmstat.log` weitgehend untätig.
@@ -145,16 +144,15 @@ Danach prüfen: keine Fehler in `u10-r1_failures.csv`, Rohdateien `u10-r1_raw_*.
 ### 7. E1: Lastreihe
 
 ```bash
-tmux new -s series 'API=http://registry-server.cloud.descartes.tools:8080/api \
-  OUT=benchmark/output/series-$(date +%Y%m%d) \
+tmux new -s series 'OUT=benchmark/output/series-$(date +%Y%m%d) \
   benchmark/run_series.sh "1 50 100 200 300 400 500 750 1000" 5 2>&1 | tee ~/series.log'
 ```
 
-- **`API` immer über nginx (Port 8080, `/api`) setzen.** Der Standardwert im Skript geht direkt an uvicorn (Port 8000). Dort schließt uvicorn ungenutzte Verbindungen nach 5 s, und mit 1–5 s Denkzeit entstehen Verbindungsabbrüche, die es im Betrieb hinter nginx nicht gibt.
+- **Die Last geht über nginx** (Standard `API=http://registry-server.cloud.descartes.tools:8080/api`), so wie echte Clients die API erreichen. Nicht direkt an uvicorn (Port 8000) messen: uvicorn schließt ungenutzte Verbindungen nach 5 s, und mit 1–5 s Denkzeit entstehen Verbindungsabbrüche, die es im Betrieb hinter nginx nicht gibt.
 - 9 Stufen × 5 Läufe × etwa 8 min ≈ 6 h. Die ganze Reihe an einem Stück messen: Die Leistung einer geteilten VM schwankt zwischen Tagen, Läufe verschiedener Tage sind nicht vergleichbar.
 - Mitlesen: `ssh load-generator`, dann `tmux attach -r -t series` (lösen mit `Ctrl-b d`, ohne `-r` bricht `Ctrl-c` die Reihe ab). Fortschritt: `grep -c '^==' ~/series.log`.
 
-Weitere Variablen von `run_series.sh`: `DURATION` (7m), `SPAWN_RATE` (10), `PROCESSES` (4), `SUT` (`registry-server`).
+Variablen von `run_series.sh` mit Standardwert: `API` (nginx, siehe oben), `OUT` (`output/series-<Zeit>`), `DURATION` (7m), `SPAWN_RATE` (10), `PROCESSES` (4), `SUT` (`registry-server`). `run_special_case.sh` geht dagegen direkt an uvicorn (Port 8000), weil es einzelne Prüfungen ohne wiederverwendete Verbindungen schickt.
 
 ### 8. Auswerten
 

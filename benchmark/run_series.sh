@@ -10,7 +10,9 @@ cd "$(dirname "$0")/.."
 LEVELS=${1:-"1 10 50 100 250 500 1000"}
 RUNS=${2:-5}
 SUT=${SUT:-registry-server}
-API=${API:-http://registry-server.cloud.descartes.tools:8000}
+# through nginx, as clients reach the API: uvicorn directly closes idle keep-alive
+# connections after 5 s, which races with the 1-5 s think time and drops requests
+API=${API:-http://registry-server.cloud.descartes.tools:8080/api}
 REPO=${REPO:-2026-ma-julius-arzberger}
 DURATION=${DURATION:-7m}      # 2 min warm-up + 5 min measurement
 SPAWN_RATE=${SPAWN_RATE:-10}

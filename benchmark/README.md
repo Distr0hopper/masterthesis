@@ -1,6 +1,6 @@
 # Stresstest
 
-Dieser Ordner enthält alles, um den Stresstest der Masterarbeit zu wiederholen: Datenbestand anlegen, Last erzeugen, messen und auswerten. Die Ergebnisse der Messung vom November 2026 liegen in `results/` (siehe `results/README.md`). Begründungen und Entscheidungen zum Aufbau stehen in `Benchmarking.md` im Thesis-Repo.
+Dieser Ordner enthält alles, um den Stresstest der Masterarbeit zu wiederholen: Datenbestand anlegen, Last erzeugen, messen und auswerten. Die Ergebnisse der Messung vom November 2026 liegen in `results/` (siehe `results/README.md`). Die Entscheidungen zum Aufbau stehen mit Begründung im Changelog der Thesis (`changelog/04_approach.md` A49/A50 zu NFR5, `changelog/06_evaluation.md` E1/E2).
 
 Der Stresstest besteht aus zwei Experimenten:
 

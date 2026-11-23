@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the load generator: one measurement series of the stress test (Phase 4 in
-# Benchmarking.md). Per load level and run: restore the data set on the system under test,
+# benchmark/README.md). Per load level and run: restore the data set on the system under test,
 # record docker stats there and vmstat here, run Locust for warm-up + measurement in one go
 # (the analysis cuts off the warm-up from the full history).
 #   benchmark/run_series.sh "1 10 50 100 250 500 1000" 5

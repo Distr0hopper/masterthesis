@@ -2,7 +2,7 @@
 
 `stresstest-2026-11-20.zip` enthält die Rohdaten und Ergebnisse des Stresstests der Masterarbeit, aus denen Abbildungen und Tabellen in Kapitel 6 entstehen. Die Datei wird einmal committet und danach nicht mehr verändert. Eine spätere Messung bekommt eine eigene ZIP mit eigenem Datum.
 
-Aufbau, Ablauf und alle Entscheidungen stehen in `Benchmarking.md` im Thesis-Repo. Diese README beschreibt nur das Archiv.
+Wie der Test abläuft und wiederholt wird, steht in `benchmark/README.md`, die Entscheidungen im Changelog der Thesis. Diese README beschreibt nur das Archiv.
 
 ## Aufbau der Messung
 

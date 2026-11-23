@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the load generator: the special case of the compatibility check (cases A-E in
-# Benchmarking.md), single checks of the case-study edge whose ports both declare a format.
+# benchmark/README.md), single checks of the case-study edge whose ports both declare a format.
 # Controls the system under test over ssh (host alias SUT, default registry-server).
 #   benchmark/run_special_case.sh            results in benchmark/output/special-<date>/
 set -euo pipefail

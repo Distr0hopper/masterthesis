@@ -4,7 +4,9 @@ Per run: drops the warm-up (the first WARMUP seconds after the run's first reque
 setup requests, then computes per operation p50/p95/p99, the error rate and the throughput.
 Per load level: mean over the runs with a 95 % confidence interval (t-distribution), and
 the NFR5 verdict - p95 within the operation's limit and error rate below 1 % over all
-requests. Writes summary.csv next to the runs and prints a table.
+requests. Writes summary.csv next to the runs and prints a table. From the docker stats of
+the system under test and the vmstat of the load generator it also writes resources.csv:
+mean CPU per container and idle CPU of the load generator per level, warm-up dropped.
 Several series directories (e.g. a main series and a refinement) are merged by load level.
 Standard library only:  python3 benchmark/analyze_series.py <series dir> [<series dir> ...] [--out summary.csv]
 """
@@ -12,6 +14,7 @@ Standard library only:  python3 benchmark/analyze_series.py <series dir> [<serie
 import argparse
 import csv
 import glob
+import json
 import math
 import os
 import re
@@ -20,6 +23,7 @@ from collections import defaultdict
 
 LIMITS_MS = {"search": 1000, "details": 1000, "compatibility": 1000, "download": 10000, "export": 10000}
 MAX_ERROR_RATE = 0.01
+SERVICES = ("backend", "postgres", "frontend", "format-service", "packaging-service", "mailhog", "login-code-purge")
 T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262}
 
 
@@ -63,6 +67,32 @@ def analyze_run(files: list[str], warmup: float, duration: float) -> dict:
     return result
 
 
+def analyze_resources(name_prefix: str, warmup: float, duration: float) -> dict:
+    """Mean CPU per container (docker stats, % of one core) and mean idle CPU of the load
+    generator (vmstat), both over the measurement window of one run."""
+    cpu: dict[str, list[float]] = defaultdict(list)
+    lines = []
+    for f in glob.glob(f"{name_prefix}-docker-stats.log"):
+        lines = [l.split(" ", 1) for l in open(f) if " " in l]
+    if lines:
+        t0 = int(lines[0][0])
+        for t, payload in lines:
+            if warmup <= int(t) - t0 < duration:
+                d = json.loads(payload)
+                # compose names containers <project>-<service>-<n>
+                container = next((s for s in SERVICES if f"-{s}-" in d["Name"]), d["Name"])
+                cpu[container].append(float(d["CPUPerc"].rstrip("%")))
+    idle = []
+    for f in glob.glob(f"{name_prefix}-vmstat.log"):
+        rows = [l.split() for l in open(f)][2:]
+        rows = rows[int(len(rows) * warmup / duration):]
+        idle = [int(r[14]) for r in rows if len(r) > 14 and r[14].isdigit()]
+    result = {c: statistics.mean(v) for c, v in cpu.items()}
+    if idle:
+        result["loadgen_idle"] = statistics.mean(idle)
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("series", nargs="+")
@@ -72,6 +102,7 @@ def main() -> None:
     args = parser.parse_args()
 
     runs: dict[int, list[dict]] = defaultdict(list)
+    resources: dict[int, list[dict]] = defaultdict(list)
     for series in args.series:
         names = sorted({re.sub(r"_raw_\w+\.csv$", "", os.path.basename(f)) for f in glob.glob(f"{series}/u*-r*_raw_*.csv")})
         for name in names:
@@ -79,6 +110,7 @@ def main() -> None:
             result = analyze_run(glob.glob(f"{series}/{name}_raw_*.csv"), args.warmup, args.duration)
             if result:
                 runs[users].append(result)
+                resources[users].append(analyze_resources(f"{series}/{name}", args.warmup, args.duration))
 
     out_rows = []
     print(f"{'users':>5} {'runs':>4} {'req/s':>7} {'errors':>7}  " + "  ".join(f"{n:>17}" for n in LIMITS_MS) + "  NFR5")
@@ -104,7 +136,20 @@ def main() -> None:
         writer = csv.DictWriter(fh, fieldnames=list(out_rows[0]))
         writer.writeheader()
         writer.writerows(out_rows)
-    print(f"\np95 in ms (mean ± 95 % CI over runs), warm-up {args.warmup:.0f} s dropped; written to {out}")
+    res_rows = []
+    for users in sorted(resources):
+        row = {"users": users}
+        for key in ("backend", "postgres", "frontend", "loadgen_idle"):
+            m, ci = mean_ci([r[key] for r in resources[users] if key in r])
+            row[key], row[f"{key}_ci"] = round(m, 1), round(ci, 1)
+        res_rows.append(row)
+    res_out = os.path.join(os.path.dirname(out), "resources.csv")
+    with open(res_out, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(res_rows[0]))
+        writer.writeheader()
+        writer.writerows(res_rows)
+
+    print(f"\np95 in ms (mean ± 95 % CI over runs), warm-up {args.warmup:.0f} s dropped; written to {out} and {res_out}")
 
 
 if __name__ == "__main__":

@@ -6,3 +6,6 @@ memory
 benchmark/output/
 # Python bytecode
 __pycache__/
+
+# Fehlerinjektion: Läufe lokal, eingecheckt wird nur das Archiv des Endlaufs
+fault-injection/results/

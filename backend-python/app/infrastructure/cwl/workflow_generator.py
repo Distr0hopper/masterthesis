@@ -45,6 +45,9 @@ class PortSpec:
     config_types: dict[str, Any] = field(default_factory=dict)
     #: parameter name -> the component's own default for that knob, if it declares one
     config_defaults: dict[str, Any] = field(default_factory=dict)
+    #: parameter name -> the input's `secondaryFiles` exactly as the component's document
+    #: declares them, for File inputs that have side files (a shapefile's `^.shx` ...)
+    secondary_files: dict[str, Any] = field(default_factory=dict)
     #: parameter name -> the full format IRI of a File port (input or output), if it has one
     formats: dict[str, str] = field(default_factory=dict)
     #: the ontology those formats belong to (Component.ontology_url)
@@ -311,6 +314,10 @@ def build_workflow_document(
                 # nothing feeds this port, so it becomes an input of the whole workflow
                 input_id = _workflow_input_id(step_id, port_name)
                 workflow_inputs[input_id] = {"type": cwl_type}
+                if port_name in spec.secondary_files:
+                    # declared here too: the runner stages side files for the input that
+                    # takes the file in, not for the step behind it
+                    workflow_inputs[input_id]["secondaryFiles"] = spec.secondary_files[port_name]
                 exposed.append((workflow_inputs[input_id], spec, port_name))
                 step_in[port_name] = input_id
 

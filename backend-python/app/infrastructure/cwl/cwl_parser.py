@@ -226,6 +226,34 @@ def extract_output_types(cwl_content: str) -> dict[str, Any]:
     }
 
 
+def extract_input_secondary_files(cwl_content: str) -> dict[str, Any]:
+    """{input name: its `secondaryFiles`} for every input that declares some, exactly as
+    the document writes them (patterns like `^.shx`, or `{pattern, required}` entries), as
+    plain lists and dicts. A workflow input exposing such a port needs them too, or the
+    runner does not stage the side files next to the file. Never raises."""
+    try:
+        doc: Any = load_cwl(cwl_content)
+    except YAMLError:
+        return {}
+    if not isinstance(doc, dict):
+        return {}
+    return {
+        name: _plain(definition["secondaryFiles"])
+        for name, definition in normalize_idmap(doc.get("inputs"), "id").items()
+        if isinstance(definition, dict) and definition.get("secondaryFiles") is not None
+    }
+
+
+def _plain(value: Any) -> Any:
+    """ruamel's commented containers as plain lists, dicts and scalars - what the generator
+    can dump."""
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    return value
+
+
 def extract_cwl_type(cwl_content: str) -> str | None:
     try:
         doc: Any = load_cwl(cwl_content)

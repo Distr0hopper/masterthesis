@@ -41,6 +41,34 @@ def test_array_input_gets_a_list_of_files() -> None:
     assert job == {"step_merge__tracks": [{"class": "File", "path": "/path/to/tracks"}]}
 
 
+SPLIT = PortSpec(
+    name="Split",
+    file_inputs={"shapefile": "File"},
+    outputs={"tiles": "File[]"},
+    secondary_files={"shapefile": ["^.shx", "^.dbf", "^.prj", "^.cpg?"]},
+)
+
+
+def test_open_input_keeps_its_secondary_files() -> None:
+    # the runner stages side files for the workflow input that takes the file in - without
+    # them there, a step that requires them fails even with .shx/.dbf next to the .shp
+    doc = build_workflow_document("Split it", [node("s", "split")], [], {"split": SPLIT})
+    assert doc["inputs"]["step_split__shapefile"] == {
+        "type": "File",
+        "secondaryFiles": ["^.shx", "^.dbf", "^.prj", "^.cpg?"],
+    }
+
+
+def test_wired_input_needs_no_secondary_files_of_its_own() -> None:
+    # fed by a step, the side files travel with the file - nothing to declare on the workflow
+    feeder = PortSpec(name="Feed", outputs={"output_rds": "File"})
+    split = PortSpec(name="Split", file_inputs={"input_rds": "File"}, secondary_files={"input_rds": ["^.shx"]})
+    doc = build_workflow_document(
+        "Feed and split", [node("f", "feed"), node("s", "split")], [edge("f", "s")], {"feed": feeder, "split": split}
+    )
+    assert doc["inputs"] == {}
+
+
 def test_input_with_a_format_gets_it_on_the_file() -> None:
     # cwltool refuses a file without the format the workflow input declares
     doc = {"inputs": {"step_c__raster": {"type": "File", "format": "https://example.org/formats#GeoTIFF"}}}

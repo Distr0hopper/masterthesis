@@ -94,12 +94,13 @@ def check(case_dir: Path, nodes: dict[str, str], edges: list[Edge], run: bool = 
             (ref / "job.json").write_text(json.dumps(_reference_job(ref, nodes, workflow), indent=2))
             job = ["job.json"]
         result["reference"]["run"] = cwltool(["--outdir", "out", "workflow.cwl", *job], ref, ref / "run.log")
-    result.update(check_exported(case_dir, run))
+    result.update(check_exported(case_dir, run, _side_files(nodes)))
     return result
 
 
-def check_exported(case_dir: Path, run: bool = True) -> dict:
-    """cwltool on case_dir/export.zip, if there is one: {"exported": ...} or {}."""
+def check_exported(case_dir: Path, run: bool = True, side_files: dict[str, list[str]] | None = None) -> dict:
+    """cwltool on case_dir/export.zip, if there is one: {"exported": ...} or {}. side_files
+    as in fill_job."""
     result = {}
     archive = case_dir / "export.zip"
     if archive.exists():
@@ -120,7 +121,7 @@ def check_exported(case_dir: Path, run: bool = True) -> dict:
                     # filled as its comment says: replace each placeholder path, set each
                     # setting - nothing else, so what the job file forgets shows in the run
                     filled = exp / "job-filled.yaml"
-                    filled.write_text(fill_job(job, exp / "inputs"))
+                    filled.write_text(fill_job(job, exp / "inputs", side_files))
                     result["exported"]["filledJob"] = filled.read_text()
                     job_args = [str(filled)]
                 result["exported"]["run"] = cwltool(["--outdir", "out", str(main), *job_args], exp, exp / "run.log")
@@ -137,12 +138,14 @@ def check_files(case_dir: Path, files: dict[str, str], main: str = "workflow.cwl
     return {"reference": {"validate": cwltool(["--validate", main], ref, ref / "validate.log", timeout=120)}}
 
 
-def fill_job(job: str, folder: Path) -> str:
+def fill_job(job: str, folder: Path, side_files: dict[str, list[str]] | None = None) -> str:
     """The generated job file filled in the way its comment asks: every `path: /path/to/x`
-    points to a placeholder file folder/x (created, with every side file its port asks for
-    left out on purpose - creating it is the user's job), every required setting `null`
-    gets a value of its type. Nothing is added that the file does not ask for."""
+    points to a placeholder file folder/x, every required setting `null` gets a value of
+    its type. Nothing is added to the file that it does not ask for. side_files ({port:
+    secondaryFiles patterns}) are created next to a placeholder, as real data has them -
+    whether the runner picks them up is the workflow's business."""
     folder.mkdir(exist_ok=True)
+    side_files = side_files or {}
     lines, kind = [], None
     for line in job.splitlines():
         stripped = line.strip()
@@ -151,12 +154,37 @@ def fill_job(job: str, folder: Path) -> str:
         if stripped.startswith("path: /path/to/"):
             target = folder / stripped.removeprefix("path: /path/to/")
             target.write_text("placeholder\n")
+            for pattern in side_files.get(target.name, []):
+                side_file(target, pattern).write_text("placeholder\n")
             line = line.replace(stripped, f"path: {target}")
         elif stripped.endswith(": null") and kind:
             value = {"int": "1", "long": "1", "float": "1.0", "double": "1.0", "boolean": "false"}.get(kind, '"x"')
             line = line.replace(": null", f": {value}")
         lines.append(line)
     return "\n".join(lines) + "\n"
+
+
+def side_file(main: Path, pattern: str) -> Path:
+    """The side file a secondaryFiles pattern names for main: `.aux.xml` is appended, each
+    leading `^` strips one extension first (`^.shx` on roads.shp -> roads.shx), a trailing
+    `?` (optional) is ignored."""
+    pattern = pattern.rstrip("?")
+    name = main.name
+    while pattern.startswith("^"):
+        pattern = pattern[1:]
+        name = name.rsplit(".", 1)[0] if "." in name else name
+    return main.with_name(name + pattern)
+
+
+def _side_files(nodes: dict[str, str]) -> dict[str, list[str]]:
+    """{port: secondaryFiles patterns} of every input of the nodes' components that has them."""
+    found = {}
+    for stem in set(nodes.values()):
+        text = (COMPONENTS / f"{stem}.cwl").read_text()
+        for port in _ports(text, "inputs"):
+            if side := _port_field(text, port, "secondaryFiles"):
+                found[port] = [s.strip() for s in side.strip("[]").split(",")]
+    return found
 
 
 def _reference_job(folder: Path, nodes: dict[str, str], workflow: dict) -> dict:
@@ -176,8 +204,8 @@ def _reference_job(folder: Path, nodes: dict[str, str], workflow: dict) -> dict:
             if fmt := _port_field(text, port, "format"):
                 value["format"] = _expand(text, fmt)
             if side := _port_field(text, port, "secondaryFiles"):
-                for suffix in side.strip("[]").split(","):
-                    (folder / "inputs" / f"{port}{suffix.strip()}").write_text("placeholder\n")
+                for pattern in side.strip("[]").split(","):
+                    side_file(target, pattern.strip()).write_text("placeholder\n")
             job[name] = value
         else:
             job[name] = {"int": 1, "long": 1, "float": 1.0, "double": 1.0, "boolean": False}.get(port_type, "x")

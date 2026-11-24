@@ -38,7 +38,11 @@ from app.infrastructure.cwl.canvas_graph import (
     parse_canvas,
     topological_sort,
 )
-from app.infrastructure.cwl.cwl_parser import extract_input_declarations, extract_output_types
+from app.infrastructure.cwl.cwl_parser import (
+    extract_input_declarations,
+    extract_input_secondary_files,
+    extract_output_types,
+)
 from app.infrastructure.cwl.workflow_generator import (
     PortSpec,
     assemble_cwl_zip,
@@ -217,6 +221,7 @@ class WorkflowDraftService:
         spec = PortSpec(name=component.name, ontology_url=component.ontology_url, version=component.version)
         declarations = extract_input_declarations(component.cwl_content)
         output_types = extract_output_types(component.cwl_content)
+        spec.secondary_files = extract_input_secondary_files(component.cwl_content)
         for parameter in component.parameters:
             if parameter.format and _is_file_type(parameter.cwl_type):
                 spec.formats[parameter.name] = parameter.format

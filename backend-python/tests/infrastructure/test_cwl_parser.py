@@ -2,6 +2,7 @@ import yaml
 
 from app.domain.models.parameter import Parameter, ParameterDirection
 from app.infrastructure.cwl.cwl_parser import (
+    extract_input_secondary_files,
     extract_output_types,
     extract_parameters,
     generate_inputs_yaml,
@@ -201,3 +202,35 @@ outputs:
 
 def test_output_types_of_a_broken_document_are_empty() -> None:
     assert extract_output_types("outputs: [unclosed") == {}
+
+
+def test_secondary_files_are_read_as_the_document_declares_them() -> None:
+    content = """
+cwlVersion: v1.2
+class: CommandLineTool
+baseCommand: [true]
+inputs:
+  shapefile:
+    type: File
+    secondaryFiles: [^.shx, ^.dbf, ^.cpg?]
+  lines:
+    type: File
+    secondaryFiles:
+    - pattern: ^.prj
+      required: false
+  plain:
+    type: File
+outputs: {}
+"""
+    found = extract_input_secondary_files(content)
+    assert found == {
+        "shapefile": ["^.shx", "^.dbf", "^.cpg?"],
+        "lines": [{"pattern": "^.prj", "required": False}],
+    }
+    # plain lists and dicts, not ruamel's - the generator dumps them with PyYAML
+    assert type(found["shapefile"]) is list and type(found["lines"][0]) is dict
+
+
+def test_secondary_files_of_an_unreadable_document_are_none() -> None:
+    assert extract_input_secondary_files("not: [valid") == {}
+

@@ -40,7 +40,7 @@ Je Canvas-Fall macht `inject.py`, alles über die API:
 Die beiden cwltool-Seiten haben verschiedene Rollen:
 
 - **`reference/`** ist der Workflow, wie ihn jemand korrekt von Hand schreibt und aufruft: Workflow-Eingänge mit Typ und `secondaryFiles` wie am Port, Job-Datei `job.json` mit Platzhalter-Dateien samt `format` und Begleitdateien. Scheitert die Referenz, liegt es am Fall, nicht am Aufruf.
-- **`exported/`** ist das Archiv des Systems. Seine Job-Datei wird nur so ausgefüllt, wie ihr Kommentar es sagt (`job-filled.yaml`: Platzhalter-Pfade ersetzen, Einstellungen setzen, sonst nichts). So zeigt der Lauf, was die erzeugte Job-Datei vergisst.
+- **`exported/`** ist das Archiv des Systems. Seine Job-Datei wird nur so ausgefüllt, wie ihr Kommentar es sagt (`job-filled.yaml`: Platzhalter-Pfade ersetzen, Einstellungen setzen, sonst nichts). Neben jede Platzhalter-Datei kommen die Begleitdateien, die die Komponente deklariert, wie bei echten Daten. Ob der Runner sie aufnimmt, entscheidet der exportierte Workflow. So zeigt der Lauf, was Job-Datei und Workflow vergessen.
 
 Fälle ohne Canvas (z. B. P7, Zuweisen) importieren einen Workflow (`POST /workflows`) und rufen den jeweiligen Befehl auf. Die Lifecycle-Fälle schicken Folgen von Befehlen (`POST /components/{id}/commands`, Zuweisen, Löschen) und halten jeden einzeln in `steps` fest, auch die vorbereitenden. Scheitert ein vorbereitender Schritt, ist der Fall ungültig, kein Befund. Was ein Fall genau tut, steht im Docstring seiner Funktion in `cases/`.
 

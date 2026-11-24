@@ -41,6 +41,29 @@ def test_array_input_gets_a_list_of_files() -> None:
     assert job == {"step_merge__tracks": [{"class": "File", "path": "/path/to/tracks"}]}
 
 
+def test_input_with_a_format_gets_it_on_the_file() -> None:
+    # cwltool refuses a file without the format the workflow input declares
+    doc = {"inputs": {"step_c__raster": {"type": "File", "format": "https://example.org/formats#GeoTIFF"}}}
+    job = yaml.safe_load(generate_workflow_inputs_yaml("With format", doc))
+    assert job == {
+        "step_c__raster": {
+            "class": "File",
+            "path": "/path/to/raster",
+            "format": "https://example.org/formats#GeoTIFF",
+        }
+    }
+
+
+def test_array_input_with_a_format_gets_it_on_its_element() -> None:
+    doc = {"inputs": {"step_m__tracks": {"type": "File[]", "format": "https://example.org/formats#GeoTIFF"}}}
+    job = yaml.safe_load(generate_workflow_inputs_yaml("Merge with format", doc))
+    assert job == {
+        "step_m__tracks": [
+            {"class": "File", "path": "/path/to/tracks", "format": "https://example.org/formats#GeoTIFF"}
+        ]
+    }
+
+
 def test_fully_wired_workflow_yields_an_empty_job() -> None:
     doc = {"inputs": {}}
     text = generate_workflow_inputs_yaml("Closed", doc)

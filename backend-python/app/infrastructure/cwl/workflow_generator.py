@@ -424,7 +424,9 @@ def generate_workflow_inputs_yaml(workflow_name: str, workflow_doc: dict[str, An
             label = f"{port_name} of {step_id}" if port_name else input_id
             lines.append("")
             lines.append(f"# {label} ({describe_type(definition.get('type'))})")
-            lines.extend(_placeholder_entry(input_id, port_name or input_id, definition.get("type")))
+            lines.extend(
+                _placeholder_entry(input_id, port_name or input_id, definition.get("type"), definition.get("format"))
+            )
 
     if config:
         lines += ["", "# --- Step configuration ---"]
@@ -491,15 +493,20 @@ def _is_data_placeholder(definition: dict[str, Any]) -> bool:
     return "default" not in definition and _file_class(definition.get("type")) is not None
 
 
-def _placeholder_entry(input_id: str, port_name: str, cwl_type: Any) -> list[str]:
+def _placeholder_entry(input_id: str, port_name: str, cwl_type: Any, file_format: str | None = None) -> list[str]:
     """One File/Directory input in job-file form. Arrays get one example element; optional
-    inputs are still written out, since leaving them in is harmless and easier to fill in."""
+    inputs are still written out, since leaving them in is harmless and easier to fill in.
+    An input that declares a format gets it on the file too: cwltool refuses a file without
+    the format the input expects, and the comment only asks to replace the path."""
     cls = _file_class(cwl_type) or "File"
     location = "path" if cls == "File" else "location"
     placeholder = f"/path/to/{port_name}"
+    fields = [f"class: {cls}", f"{location}: {placeholder}"]
+    if file_format and cls == "File":
+        fields.append(f"format: {file_format}")
     if _is_array(cwl_type):
-        return [f"{input_id}:", f"  - class: {cls}", f"    {location}: {placeholder}"]
-    return [f"{input_id}:", f"  class: {cls}", f"  {location}: {placeholder}"]
+        return [f"{input_id}:", f"  - {fields[0]}", *(f"    {f}" for f in fields[1:])]
+    return [f"{input_id}:", *(f"  {f}" for f in fields)]
 
 
 def _value_entry(input_id: str, value: Any) -> str:

@@ -11,6 +11,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# cwltool --validate needs Node.js to check JavaScript expressions (InlineJavascriptRequirement)
+# - without it a valid tool with such an expression is refused on upload
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
 # dependencies first, so a code change doesn't reinstall them
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project

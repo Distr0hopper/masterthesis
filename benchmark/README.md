@@ -36,7 +36,7 @@ Last und Steuerung laufen auf `load-generator`. Er steuert `registry-server` per
 | `run_series.sh` | `load-generator` | **E1**: je Stufe und Lauf Restore, Mitschnitt und Locust (2 min Aufwärmen + 5 min Messen) |
 | `compat_probe.py` | `load-generator` | einzelne Kompatibilitätsprüfungen der Fallstudien-Kante mit Formaten, eine JSON-Zeile je Prüfung |
 | `run_special_case.sh` | `load-generator` | **E2**: stellt die Fälle A–E auf `registry-server` her und misst jeweils mit `compat_probe.py` |
-| `analyze_series.py` | lokal | wertet E1 aus den Rohdaten aus: `summary.csv` (Perzentile, Durchsatz, Fehlerrate, NFR5) und `resources.csv` (CPU) |
+| `analyze_series.py` | lokal | wertet E1 aus den Rohdaten aus: `summary.csv` (Perzentile, Durchsatz, mittlere Antwortzeit, Fehlerrate, NFR5) und `resources.csv` (CPU) |
 | `analyze_special.py` | lokal | wertet E2 aus: `compat-cases.csv` |
 
 Die Python-Skripte brauchen außer `locustfile.py` nur die Standardbibliothek. Ergebnisse landen in `output/` (in `.gitignore`), archivierte Ergebnisse in `results/`.

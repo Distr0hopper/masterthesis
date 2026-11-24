@@ -4,8 +4,9 @@ Per run: drops the warm-up (the first WARMUP seconds after the run's first reque
 setup requests, then computes per operation p50/p95/p99, the error rate and the throughput.
 Per load level: mean over the runs with a 95 % confidence interval (t-distribution), and
 the NFR5 verdict - p95 within the operation's limit and error rate below 1 % over all
-requests. Writes summary.csv next to the runs and prints a table. From the docker stats of
-the system under test and the vmstat of the load generator it also writes resources.csv:
+requests. The mean response time per level (mean_ms) is R in the response time law
+X = N / (R + Z); at one user it is R1 of the model line in the throughput figure. Writes
+summary.csv next to the runs and prints a table. From the docker stats of the system under test and the vmstat of the load generator it also writes resources.csv:
 mean CPU per container and idle CPU of the load generator per level, warm-up dropped.
 Several series directories (e.g. a main series and a refinement) are merged by load level.
 Standard library only:  python3 benchmark/analyze_series.py <series dir> [<series dir> ...] [--out summary.csv]
@@ -57,8 +58,10 @@ def analyze_run(files: list[str], warmup: float, duration: float) -> dict:
     t0 = min(r[0] for r in rows)
     steady = [r for r in rows if warmup <= r[0] - t0 < duration]
     span = (max(r[0] for r in steady) - min(r[0] for r in steady)) if steady else 0
+    # mean_ms over all requests (failed ones too, like rps): R in the response time law X = N / (R + Z)
     result = {"_all": {"n": len(steady), "errors": sum(1 for r in steady if not r[3]),
-                       "rps": len(steady) / span if span else math.nan}}
+                       "rps": len(steady) / span if span else math.nan,
+                       "mean_ms": statistics.mean(r[2] for r in steady) if steady else math.nan}}
     for name in LIMITS_MS:
         ok_ms = sorted(r[2] for r in steady if r[1] == name and r[3])
         n = sum(1 for r in steady if r[1] == name)
@@ -119,7 +122,9 @@ def main() -> None:
         rps, rps_ci = mean_ci([r["_all"]["rps"] for r in rs])
         err = sum(r["_all"]["errors"] for r in rs) / max(1, sum(r["_all"]["n"] for r in rs))
         cells, passed = [], err < MAX_ERROR_RATE
-        row = {"users": users, "runs": len(rs), "rps": round(rps, 2), "rps_ci": round(rps_ci, 2), "error_rate": round(err, 5)}
+        mean_ms, mean_ms_ci = mean_ci([r["_all"]["mean_ms"] for r in rs])
+        row = {"users": users, "runs": len(rs), "rps": round(rps, 2), "rps_ci": round(rps_ci, 2),
+               "mean_ms": round(mean_ms, 1), "mean_ms_ci": round(mean_ms_ci, 1), "error_rate": round(err, 5)}
         for name, limit in LIMITS_MS.items():
             for q in ("p50", "p95", "p99"):
                 m, ci = mean_ci([r[name][q] for r in rs])

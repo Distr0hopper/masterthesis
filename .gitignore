@@ -8,4 +8,6 @@ benchmark/output/
 __pycache__/
 
 # Fehlerinjektion: Läufe lokal, eingecheckt wird nur das Archiv des Endlaufs
-fault-injection/results/
+fault-injection/results/*
+!fault-injection/results/README.md
+!fault-injection/results/fault-injection-*.zip

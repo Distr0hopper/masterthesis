@@ -3,10 +3,10 @@
 Packages every R function app that the RQ1 evaluation could package (status success,
 run_failed or build_failed in automated-packaging/evaluation/output/results.csv) through
 the repository's own API, then publishes it. Writes one line per app to
-benchmark/output/seed_movestore.csv, including the commit that was packaged.
+evaluation/benchmark/output/seed_movestore.csv, including the commit that was packaged.
 
 Needs the whole compose running (backend, packaging-service with GITHUB_TOKEN, mailhog).
-Standard library only:  python3 benchmark/seed_movestore.py [--api http://localhost:8000]
+Standard library only:  python3 evaluation/benchmark/seed_movestore.py [--api http://localhost:8000]
 """
 
 import argparse
@@ -18,9 +18,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "automated-packaging/evaluation/output/results.csv"
-OUTPUT = ROOT / "benchmark/output/seed_movestore.csv"
+OUTPUT = ROOT / "evaluation/benchmark/output/seed_movestore.csv"
 PACKAGED = {"success", "run_failed", "build_failed"}
 SEED_EMAIL = "seed-movestore@example.org"
 

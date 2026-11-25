@@ -8,7 +8,7 @@ tokens  (on the system under test, right before a measurement): logs every test 
         are signed with the JWT_SECRET of the instance they come from, so they only work there.
 
 Login codes are read from Mailhog and deleted there afterwards, so its search stays fast.
-Standard library only:  python3 benchmark/seed_users.py seed|tokens [--count 1000]
+Standard library only:  python3 evaluation/benchmark/seed_users.py seed|tokens [--count 1000]
 """
 
 import argparse

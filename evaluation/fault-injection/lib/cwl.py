@@ -9,7 +9,8 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-CWLTOOL = HERE.parent / "backend-python/.venv/bin/cwltool"
+REPO = HERE.parent.parent
+CWLTOOL = REPO / "backend-python/.venv/bin/cwltool"
 COMPONENTS = HERE / "components"
 
 #: (source node, source port, target node, target port)

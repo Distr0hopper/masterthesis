@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Runs on the load generator: one measurement series of the stress test (Phase 4 in
-# benchmark/README.md). Per load level and run: restore the data set on the system under test,
+# evaluation/benchmark/README.md). Per load level and run: restore the data set on the system under test,
 # record docker stats there and vmstat here, run Locust for warm-up + measurement in one go
 # (the analysis cuts off the warm-up from the full history).
-#   benchmark/run_series.sh "1 10 50 100 250 500 1000" 5
+#   evaluation/benchmark/run_series.sh "1 10 50 100 250 500 1000" 5
 # Start it inside tmux, so a dropped ssh session does not end the series.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 LEVELS=${1:-"1 10 50 100 250 500 1000"}
 RUNS=${2:-5}
 SUT=${SUT:-registry-server}
@@ -36,14 +36,14 @@ for users in $LEVELS; do
   for run in $(seq 1 "$RUNS"); do
     name="u${users}-r${run}"
     echo "== $name $(date +%H:%M:%S)"
-    sut benchmark/restore_dataset.sh
-    sut benchmark/stats_start.sh "$name"
+    sut evaluation/benchmark/restore_dataset.sh
+    sut evaluation/benchmark/stats_start.sh "$name"
     vmstat -t 5 > "$OUT/$name-vmstat.log" & vmstat_pid=$!
-    LOADTEST_RAW_PREFIX="$OUT/$name" "$LOCUST" -f benchmark/locustfile.py --host "$API" --headless --processes "$PROCESSES" \
+    LOADTEST_RAW_PREFIX="$OUT/$name" "$LOCUST" -f evaluation/benchmark/locustfile.py --host "$API" --headless --processes "$PROCESSES" \
       -u "$users" -r "$SPAWN_RATE" -t "$DURATION" --only-summary \
       --csv "$OUT/$name" --csv-full-history > "$OUT/$name-locust.log" 2>&1 || echo "locust exited with $? ($name)"
     kill "$vmstat_pid" 2>/dev/null || true
-    sut benchmark/stats_stop.sh
+    sut evaluation/benchmark/stats_stop.sh
     scp -q "$SUT:~/stats-$name.log" "$OUT/$name-docker-stats.log" && sut "rm -f ~/stats-$name.log"
   done
 done

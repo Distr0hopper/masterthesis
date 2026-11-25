@@ -1,7 +1,7 @@
 # Only for case L9 of the fault injection (README.md): starts the backend with a 30 s
 # unpublish window instead of the default 86400 s. docker-compose.yml does not pass this
 # variable through, so it is set here. Not for anything but the test instance.
-#   docker compose -f docker-compose.yml -f fault-injection/l9-window.override.yml up -d backend
+#   docker compose -f docker-compose.yml -f evaluation/fault-injection/l9-window.override.yml up -d backend
 services:
   backend:
     environment:

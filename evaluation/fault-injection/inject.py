@@ -1,13 +1,13 @@
-"""Runs the cases of the fault injection (fault-injection/CASES.md) through the API and
+"""Runs the cases of the fault injection (evaluation/fault-injection/CASES.md) through the API and
 records, per case, when and how the repository reacts - and what cwltool makes of the same
 workflow in plain CWL.
 
 Only the entry point: the cases live in cases/<group>.py, what they share in lib/ (api.py
 for the repository, cwl.py for cwltool). One run, all groups or some, writes one folder
-fault-injection/results/<run>/ (results.json, one folder per case). Needs the test
+evaluation/fault-injection/results/<run>/ (results.json, one folder per case). Needs the test
 components of the account fault-injection@example.org (seed_components.py).
 Standard library only:
-  python3 fault-injection/inject.py [--group port] [--case P2] [--outage] [--window 30]
+  python3 evaluation/fault-injection/inject.py [--group port] [--case P2] [--outage] [--window 30]
 """
 
 import argparse

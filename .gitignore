@@ -3,11 +3,14 @@ memory
 .vscode
 .DS_Store
 .env
-benchmark/output/
+evaluation/benchmark/output/
 # Python bytecode
 __pycache__/
 
-# Fehlerinjektion: Läufe lokal, eingecheckt wird nur das Archiv des Endlaufs
-fault-injection/results/*
-!fault-injection/results/README.md
-!fault-injection/results/fault-injection-*.zip
+# Evaluation: Läufe lokal, eingecheckt wird je Methode nur das Archiv des Endlaufs mit README
+evaluation/fault-injection/results/*
+!evaluation/fault-injection/results/README.md
+!evaluation/fault-injection/results/fault-injection-*.zip
+evaluation/repeat-run/results/*
+!evaluation/repeat-run/results/README.md
+!evaluation/repeat-run/results/repeat-run-*.zip

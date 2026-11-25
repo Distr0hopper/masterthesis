@@ -12,7 +12,7 @@ five operations, weighted 40/30/20/5/5:
                                     without a token, as FR7 offers it without an account
   export         GET  /workflow-drafts/{id}/export  the user's own copy of the case study
 
-Every simulated user is its own test account (benchmark/output/users.json, written by
+Every simulated user is its own test account (evaluation/benchmark/output/users.json, written by
 `seed_users.py tokens` against the same instance). With --processes, worker i takes the
 accounts i, i + n, i + 2n, ... so no two users share an account.
 
@@ -20,7 +20,7 @@ Every request is also written to $LOADTEST_RAW_PREFIX_raw_<worker>.csv (start ti
 milliseconds, ok), because Locust's own percentiles cover the whole run including the
 warm-up and its history only holds 10 s windows, which cannot be merged into one p95.
 
-  locust -f benchmark/locustfile.py --host http://registry-server.cloud.descartes.tools:8000 \
+  locust -f evaluation/benchmark/locustfile.py --host http://registry-server.cloud.descartes.tools:8000 \
          --headless --processes 4 -u 100 -r 10 -t 7m --csv out/u100-run1
 """
 

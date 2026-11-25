@@ -1,9 +1,9 @@
-"""Uploads the test components of the fault injection (fault-injection/components/*.cwl) as
+"""Uploads the test components of the fault injection (evaluation/fault-injection/components/*.cwl) as
 tools of the account fault-injection@example.org, domain earth_observation, and prints the
 ports and formats the repository read from each. Uploads stay drafts unless --publish.
 
-Logs in through Mailhog like benchmark/seed_users.py. Standard library only:
-  python3 fault-injection/seed_components.py [--only produce-cog] [--publish] [--api URL]
+Logs in through Mailhog like evaluation/benchmark/seed_users.py. Standard library only:
+  python3 evaluation/fault-injection/seed_components.py [--only produce-cog] [--publish] [--api URL]
 """
 
 import argparse

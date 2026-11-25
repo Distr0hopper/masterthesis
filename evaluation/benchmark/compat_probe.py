@@ -4,7 +4,7 @@ max-line-length.lines (eo:Vector), the second edge of the case study.
 
 Sends the checks one after another, without background load, and writes one JSON line per
 check (milliseconds, HTTP status, the verdict and its reason) to stdout.
-Standard library only:  python3 benchmark/compat_probe.py --api URL --count 10
+Standard library only:  python3 evaluation/benchmark/compat_probe.py --api URL --count 10
 """
 
 import argparse

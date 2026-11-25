@@ -28,7 +28,7 @@ P6_EDGE = edge_case("produce-geotiff", "geotiff", "consume-geopackage", "geopack
 def p6(ctx: Context) -> dict:
     """A format question while the format service is stopped. Afterwards waits out the 30 s
     cooldown of the outage marker, so the next case sees the service again."""
-    compose = ["docker", "compose", "--project-directory", str(HERE.parent)]
+    compose = ["docker", "compose", "--project-directory", str(HERE.parent.parent)]
     subprocess.run([*compose, "stop", "format-service"], check=True, capture_output=True)
     try:
         return run_canvas_case(ctx, "P6", *P6_EDGE)

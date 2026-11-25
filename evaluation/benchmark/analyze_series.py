@@ -9,7 +9,7 @@ X = N / (R + Z); at one user it is R1 of the model line in the throughput figure
 summary.csv next to the runs and prints a table. From the docker stats of the system under test and the vmstat of the load generator it also writes resources.csv:
 mean CPU per container and idle CPU of the load generator per level, warm-up dropped.
 Several series directories (e.g. a main series and a refinement) are merged by load level.
-Standard library only:  python3 benchmark/analyze_series.py <series dir> [<series dir> ...] [--out summary.csv]
+Standard library only:  python3 evaluation/benchmark/analyze_series.py <series dir> [<series dir> ...] [--out summary.csv]
 """
 
 import argparse

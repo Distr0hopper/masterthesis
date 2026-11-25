@@ -5,8 +5,8 @@ configuration, the number of checks, median, maximum, how many took longer than 
 the verdicts. Case E of the first run before the fix was measured with `docker compose pause`,
 which does not hang; its replacement is E2.jsonl, used through --case-file E=E2.
 Standard library only:
-  python3 benchmark/analyze_special.py --out compat-cases.csv \\
-      "1 worker, before fix=benchmark/output/special-20261120-0912" ... [--case-file E=E2]
+  python3 evaluation/benchmark/analyze_special.py --out compat-cases.csv \\
+      "1 worker, before fix=evaluation/benchmark/output/special-20261120-0912" ... [--case-file E=E2]
 """
 
 import argparse

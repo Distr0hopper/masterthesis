@@ -8,6 +8,7 @@ Master's thesis mono-repo: a **Component Repository** for CWL-based workflow com
 | `frontend/`            | Web UI: browse/upload components, workflow builder, "My Components"         | React 19, Vite, TS, TanStack Query, zod, shadcn/Tailwind, React Flow |
 | `automated-packaging/` | CLI + HTTP service that packages a MoveApps GitHub repo into a CWL tool     | Python, FastAPI, Docker (R default image)          |
 | `eo-tools/`            | Hand-written EO CWL tools for the thesis case study (self-contained `.cwl`, embedded script + `dockerFile`) | CWL, Python (pyogrio/shapely/pyproj) |
+| `evaluation/`          | Experiments of the thesis: stress test (`benchmark/`), fault injection, repeat run of the case study; see `evaluation/README.md` | Python (stdlib), Locust, cwltool |
 | `docs/masterarbeit/`   | Thesis text                                                                 |                                                    |
 | `openapi.json`         | Checked-in API spec, generated from the backend (`make openapi`)            |                                                    |
 

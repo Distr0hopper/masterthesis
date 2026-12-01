@@ -1,7 +1,7 @@
 """Seed the data set of the stress test with the packaged MoveStore apps.
 
 Packages every R function app that the RQ1 evaluation could package (status success,
-run_failed or build_failed in automated-packaging/evaluation/output/results.csv) through
+run_failed or build_failed in evaluation/movestore/output/results.csv) through
 the repository's own API, then publishes it. Writes one line per app to
 evaluation/benchmark/output/seed_movestore.csv, including the commit that was packaged.
 
@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-RESULTS = ROOT / "automated-packaging/evaluation/output/results.csv"
+RESULTS = ROOT / "evaluation/movestore/output/results.csv"
 OUTPUT = ROOT / "evaluation/benchmark/output/seed_movestore.csv"
 PACKAGED = {"success", "run_failed", "build_failed"}
 SEED_EMAIL = "seed-movestore@example.org"

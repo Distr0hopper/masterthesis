@@ -1,6 +1,8 @@
 # Repeat run of the case study
 
-This folder holds the repeat run of the thesis (NFR2). The workflow of the case study "Longest flight path" (RemoveOutliers → write-shapefile-lines → max-line-length, `docs/masterarbeit/case-study.md`) is exported once from the repository and run with `cwltool` on two machines. The comparison checks whether the same export yields the same content: the same results, the same base images, the same R packages in the app images. Run 1 also shows that a real exported workflow runs outside the system (RQ4).
+This folder holds the run of the exported case study on two machines. The workflow of the case study "Longest flight path" (RemoveOutliers → write-shapefile-lines → max-line-length, `docs/masterarbeit/case-study.md`) is exported once from the repository and run with `cwltool` on two machines. The comparison checks whether the same export yields the same content: the same results, the same base images, the same R packages in the app images. In the thesis it is evidence for RQ4: a real exported workflow runs outside the system (run 1), and the archive needs nothing from the system's machine (run 2, empty Docker cache).
+
+**Not evidence for reproducibility (FR3, FR10).** One archive run on two machines on the same day tests the portability of CWL and Docker, not the repository. It could not have failed even without the measures of the repository: max-line-length has no pinned base image and still gave the same result on both machines. The pinning (fixed commit, base image by digest, CRAN snapshot) only matters over time. The thesis therefore argues NFR2 from the design and uses max-line-length as the counter-example (see `results/README.md`, *Findings*).
 
 ## The script
 
@@ -12,7 +14,7 @@ This folder holds the repeat run of the thesis (NFR2). The workflow of the case 
 | `run --archive … --input … --out <dir>` | any machine | unpacks the archive, fills in the job file (see below), checks with `cwltool --validate`, runs and writes `summary.json` |
 | `compare <dir 1> <dir 2>` | anywhere | compares two runs: archive, input, job changes, values, output files, base images, R packages. Writes the differences of the values (`valueDifferences`) and one verdict per output file (see below) |
 
-`run` takes `--fresh` (first removes the app images `removeoutliers`, `write-shapefile`, `max-line-length`, so that cwltool builds them from the Dockerfiles in the archive and no local leftover is used), `--cwltool <path>` and `--ipv4` (cwltool over IPv4 only, see `../fault-injection/README.md`).
+`run` takes `--keep-settings` (fill in only the input path and keep the settings of the job file, for an export whose settings were set in the builder's inspector; `results/builder-config/`), `--fresh` (first removes the app images `removeoutliers`, `write-shapefile`, `max-line-length`, so that cwltool builds them from the Dockerfiles in the archive and no local leftover is used), `--cwltool <path>` and `--ipv4` (cwltool over IPv4 only, see `../fault-injection/README.md`).
 
 **Job file:** The generated job file is changed line by line, only where its comment says ("Replace each placeholder path …, adjust the step configuration"): the path to `input1.rds` and the three settings of the case study, `maxspeed: 10` (RemoveOutliers) and `lins: true` and `gpkg: true` (write-shapefile-lines, otherwise there is no GeoPackage for max-line-length). `summary.json` lists the changed lines (`jobChanges`).
 

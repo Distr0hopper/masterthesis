@@ -4,7 +4,7 @@ This folder holds everything needed to repeat the stress test of the thesis: bui
 
 The stress test consists of two experiments:
 
-- **E1, load series:** How does the repository scale under increasing load, and does it meet NFR5? Locust simulates N concurrent users of the builder, for N from 1 to 1000.
+- **E1, load series:** How does the repository scale under increasing load, and does it meet NFR3? Locust simulates N concurrent users of the builder, for N from 1 to 1000.
 - **E2, compatibility check:** Does the check stay fast, and does an outage of the Format Service not block it? Single checks in five states (A–E), without background load.
 
 ## Setup
@@ -36,7 +36,7 @@ Load and control run on `load-generator`. It drives `registry-server` over ssh (
 | `run_series.sh` | `load-generator` | **E1**: per level and run, restore, recording and Locust (2 min warm-up + 5 min measurement) |
 | `compat_probe.py` | `load-generator` | single compatibility checks of the case study edge with formats, one JSON line per check |
 | `run_special_case.sh` | `load-generator` | **E2**: sets up cases A–E on `registry-server` and measures each with `compat_probe.py` |
-| `analyze_series.py` | local | analyses E1 from the raw data: `summary.csv` (percentiles, throughput, mean response time, error rate, NFR5) and `resources.csv` (CPU) |
+| `analyze_series.py` | local | analyses E1 from the raw data: `summary.csv` (percentiles, throughput, mean response time, error rate, NFR3 verdict in the column `nfr5`, named after the old numbering) and `resources.csv` (CPU) |
 | `analyze_special.py` | local | analyses E2: `compat-cases.csv` |
 
 Apart from `locustfile.py`, the Python scripts need only the standard library. Results go to `output/` (in `.gitignore`), archived results to `results/`.
@@ -90,7 +90,7 @@ ssh registry-server '~/2026-ma-julius-arzberger/evaluation/benchmark/restore_dat
    ```bash
    python3 evaluation/benchmark/seed_movestore.py     # log in output/seed_movestore.csv
    ```
-   The input is the apps from `automated-packaging/evaluation/output/results.csv` that could be packaged in the RQ1 evaluation.
+   The input is the apps from `evaluation/movestore/output/results.csv` that could be packaged in the RQ1 evaluation.
 3. By hand in the user interface: upload the EO components of the case study and the Africapolis workflow, build the workflow `cross-domain-workflow` in the builder and **publish everything**. Another user's draft counts as missing on export, so the test users need published components.
 4. Save the canvas of the case study as the template, in case it has changed:
    ```bash
@@ -166,7 +166,7 @@ python3 evaluation/benchmark/analyze_special.py --out evaluation/benchmark/outpu
   "8 workers=evaluation/benchmark/output/special-<time>"                                # compat-cases.csv
 ```
 
-`analyze_series.py` drops the first 120 s of every run (`--warmup`), computes p50/p95/p99 per operation from the raw data, averages over the runs of a level with a 95 % confidence interval and checks NFR5 (p95 ≤ 1 s for search, details and compatibility, ≤ 10 s for download and export, error rate < 1 %).
+`analyze_series.py` drops the first 120 s of every run (`--warmup`), computes p50/p95/p99 per operation from the raw data, averages over the runs of a level with a 95 % confidence interval and checks NFR3 (p95 ≤ 1 s for search, details and compatibility, ≤ 10 s for download and export, error rate < 1 %).
 
 ### 9. Clean up
 

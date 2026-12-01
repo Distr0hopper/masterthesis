@@ -1,6 +1,6 @@
 # Results of the repeat run
 
-`repeat-run-2026-11-24.zip` holds the repeat run of the case study whose result goes into the thesis.
+`repeat-run-2026-11-24.zip` holds the run of the exported case study on two machines whose result goes into the thesis (RQ4, see `../README.md`).
 
 | Folder/file in the archive | Contents |
 | --- | --- |
@@ -39,7 +39,10 @@ Input in both runs `automated-packaging/input-files/input1.rds` (SHA-256 `ad0f3c
 
 With the same versions of all packages, the difference of `maxLengthKm` in the 11th decimal place comes from floating-point arithmetic on two CPU architectures (native libraries for arm64 and x86_64).
 
-## Findings for NFR2
+## Findings
+
+The first finding is not a result of the run. It comes from reading the Dockerfiles and is the counter-example for reproducibility (FR3, FR10) in the thesis.
+
 
 - The base image of max-line-length (`FROM python:3.12-slim`, `eo-tools/`) is pinned neither by digest nor by platform. Its direct dependencies are pinned, the transitive ones (`numpy`, `certifi`, `packaging`) are not. On this day both machines got the same versions, a later build may get others. The packaged MoveApps, in contrast, pin their base image by digest and platform (`moveapps-r-base:r4.5.1-3@sha256:fabf5d09…`, `linux/amd64`).
 - cwltool evaluates JavaScript expressions with Node.js. `load-generator` has none installed, so cwltool pulled `node:alpine` as a container itself.

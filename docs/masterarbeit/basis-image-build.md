@@ -66,7 +66,7 @@ bash build-base-image.sh --tag ghcr.io/distr0hopper/moveapps-r-base:<tag> --push
 
 1. `TEMPLATE_VERSION` auf den neuen Release-Tag des Templates setzen. R- und rocker-Version folgen daraus, `bash build-base-image.sh --check` zeigt sie an.
 2. Bauen und unter neuem Tag veröffentlichen, z. B. `moveapps-r-base:r4.6.1-1`.
-3. Die Evaluation laufen lassen (`evaluation/evaluate_movestore.py --default-image <neuer Tag>`) und mit dem vorherigen Lauf vergleichen.
+3. Die Evaluation laufen lassen (`evaluation/movestore/evaluate_movestore.py --default-image <neuer Tag>`) und mit dem vorherigen Lauf vergleichen.
 4. `DEFAULT_IMAGE` auf das ausgegebene `<tag>@<digest>` setzen. Bereits paketierte Tools behalten ihr altes Image.
 
 ## Versionen

@@ -4,6 +4,7 @@ memory
 .DS_Store
 .env
 evaluation/benchmark/output/
+evaluation/movestore/output/
 # Python bytecode
 __pycache__/
 

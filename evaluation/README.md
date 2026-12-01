@@ -4,11 +4,11 @@ The experiments of the thesis, one folder per method, each with its own README: 
 
 | Folder | Method | Evidence for |
 | --- | --- | --- |
-| `benchmark/` | Stress test following Kounev's benchmarking methodology: load series (E1) and the compatibility check special case (E2) | NFR5 (RQ2), latency of the compatibility check (RQ3) |
+| `movestore/` | Every repository of github.com/movestore through the packager: classify, package, build, run. Runs with the packager's Python (`automated-packaging/.venv`), since it imports it | RQ1 |
+| `benchmark/` | Stress test following Kounev's benchmarking methodology: load series (E1) and the compatibility check special case (E2) | NFR3 (RQ2), latency of the compatibility check (RQ3) |
 | `fault-injection/` | Fault injection through the API, compared with `cwltool` | RQ4, RQ3 (group Port), RQ2 (group Lifecycle) |
-| `repeat-run/` | Repeat run of the case study on two machines | NFR2, RQ4 (a real exported workflow runs outside the system) |
+| `repeat-run/` | The exported case study run on two machines | RQ4 (a real exported workflow runs outside the system, the archive needs nothing from the system's machine). Not evidence for reproducibility (FR3, FR10), see `repeat-run/README.md` |
 
 Outside this folder:
 
-- **RQ1, evaluation of the MoveStore apps:** `automated-packaging/evaluation/`. It belongs to the packager: it imports it, uses its test data (`automated-packaging/input-files/`) and runs in its environment.
 - **Case study:** `docs/masterarbeit/case-study.md`

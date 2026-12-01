@@ -1,33 +1,44 @@
 # Evaluation: Automatisches Packaging der MoveApps aus github.com/movestore
 
-Wie viele MoveApps lassen sich mit dem Packager automatisch als CWL-Tool verpacken, und wie viele laufen danach tatsächlich? Gemessen über **alle** Repositories der Organisation `movestore`, Stand 27.–31.10.2026.
+Wie viele MoveApps lassen sich mit dem Packager automatisch als CWL-Tool verpacken, und wie viele laufen danach tatsächlich? Gemessen über **alle** Repositories der Organisation `movestore` am 27.11.2026 (Evidenz für RQ1).
 
-- **Skript:** `automated-packaging/evaluation/evaluate_movestore.py` (für den Anhang)
-- **Ergebnisse:** `automated-packaging/evaluation/output/` – `summary.md` und `results.csv` pro Stand, Logs pro App unter `apps/<repo>/`
-- **Stände:** `baseline/` (vor den Korrekturen), `after-ac/` (nach A und C), `after-abc/` (nach A, B und C), Wurzelverzeichnis (nach A–D)
+- **Skript:** `evaluation/movestore/evaluate_movestore.py` (für den Anhang)
+- **Ergebnisse:** `evaluation/movestore/results/`: `summary.md` (Trichter, Status, Zeiten, Ursachen, ein Eintrag pro Fehlschlag), `results.csv` (eine Zeile pro Repository mit Commit, Status, Fehler und Ursache), `results.jsonl` (Rohdaten), `environment.json` (Umgebung des Laufs)
 
 ---
 
-## 1. Methode
+## 1. Aufbau des Experiments
 
 Jedes Repository durchläuft dieselbe Kette. Jede App endet in genau einem Status, die Zahlen bilden also einen Trichter.
 
 1. **Erfassen:** Alle Repositories der Organisation über die GitHub-REST-API.
-2. **Einordnen:** Anhand der Dateien im Repository:
+2. **Einordnen:** Anhand der Dateien im Default-Branch:
    - Template (`is_template`),
    - R-Function-App (`RFunction.R`),
    - Shiny-App (`ShinyModule.R`),
    - Python-App (`app/app.py`),
    - keine App (z. B. die Website `movestore.github.io`, Newsletter, Datensätze).
 
-   Nur R-Function-Apps liegen im Scope des Packagers. Archivierte Repositories und Forks werden **nicht** ausgeschlossen, sondern markiert.
-3. **Paketieren:** `package_repo()` des Packagers erzeugt die CWL-Beschreibung.
-4. **Image bauen:** `docker build` aus dem `dockerFile`, das in der CWL eingebettet ist. Der Schritt ist vom Lauf getrennt, damit Abhängigkeitsfehler von Fehlern der App unterscheidbar sind.
-5. **Ausführen:** `cwltool` mit einem festen Testdatensatz (`input-files/input1.rds`, ein `move2`-Objekt mit 28 Tracks und 99 668 Ortungen). Alle Settings stehen auf ihrem Default aus `appspec.json`, Settings ohne Default bleiben `null`.
+   Nur R-Function-Apps liegen im Scope des Packagers, und von ihnen nur die, die weder archiviert noch ein Fork sind. Ein archiviertes Repository hat der Maintainer bewusst stillgelegt, es wird sehr wahrscheinlich nicht mehr gepflegt. Ein Fork wiederholt eine App, die schon gezählt ist oder nicht aus der Organisation stammt.
+3. **Paketieren:** `package_repo()` des Packagers erzeugt das CWL-CommandLineTool, festgelegt auf den aktuellen Commit des Default-Branches.
+4. **Image bauen:** `docker build --platform linux/amd64` aus dem `dockerFile`, das in der CWL eingebettet ist. Der Schritt ist vom Lauf getrennt, damit Abhängigkeitsfehler von Fehlern der App unterscheidbar sind.
+5. **Ausführen:** `cwltool` mit einem festen Testdatensatz (`automated-packaging/input-files/input1.rds`, ein `move2`-Objekt mit 28 Tracks und 99 668 Ortungen). Alle Settings stehen auf ihrem Default aus `appspec.json`, Settings ohne Default bleiben `null`, wie in der generierten `inputs.yaml`.
 
 **Erfolgskriterium:** `cwltool` endet mit Exit-Code 0, und die App hat `output.rds` geschrieben. „Läuft“ heißt also: läuft mit den Defaults auf einem Standarddatensatz. Ob das Ergebnis fachlich richtig ist, wird nicht geprüft.
 
-Netzwerkfehler gegenüber GitHub werden wiederholt und nie als Ergebnis einer App gezählt.
+**Fehler der Messung sind keine Ergebnisse.** Ist GitHub nicht erreichbar (nach vier Versuchen) oder kann `docker build` eine Datei nicht laden, die das Dockerfile per `ADD` holt (z. B. ein 429 von `raw.githubusercontent.com`), wird die App nicht erfasst und mit `--resume` erneut gemessen. Im Lauf betraf das `RoostSites`.
+
+**Durchführung:** eine App nach der anderen (`--jobs 1`), damit parallele Builds die Zeiten nicht verfälschen, und jedes Image ohne Build-Cache (`--no-cache`), nur das Basis-Image wird wiederverwendet. Erfasst von 09:43 bis 10:17 UTC, rund 33 Minuten.
+
+**Umgebung** (`results/environment.json`):
+
+| | |
+| --- | --- |
+| Packager | Commit `c2f86e8` |
+| Basis-Image | `ghcr.io/distr0hopper/moveapps-r-base:r4.5.1-3`, per Digest (`sha256:fabf5d09…`): R 4.5.1, R-Umgebung der Vorlage `Template_R_Function_App` `v4.0.0`, SDK `moveapps` 1.0.1 |
+| R-Pakete der Apps | P3M-Snapshot vom 30.10.2025 (Linux-Binärpakete) |
+| cwltool / Docker | 3.3.20261106131234 / 29.1.2 |
+| Timeouts | Build 3600 s, Lauf 1800 s |
 
 ---
 
@@ -35,176 +46,152 @@ Netzwerkfehler gegenüber GitHub werden wiederholt und nie als Ergebnis einer Ap
 
 | Kategorie | Repositories | davon archiviert | davon Forks |
 | --- | ---: | ---: | ---: |
-| R-Function-App (im Scope) | 88 | 7 | 4 |
-| Shiny-App | 27 | 4 | 5 |
+| R-Function-App | 91 | 7 | 1 |
+| Shiny-App | 25 | 4 | 1 |
 | Python-App | 6 | 0 | 1 |
 | Template | 4 | 0 | 0 |
-| keine App | 10 | 1 | 0 |
-| **gesamt** | **135** | | |
+| keine App | 11 | 1 | 0 |
+| **gesamt** | **137** | | |
+
+Von den 91 R-Function-Apps sind 7 archiviert und eine ein Fork (`Convert-Times-1`). Im Scope liegen damit **83 Apps**. Alle übrigen Repositories werden gezählt, aber nicht paketiert.
+
+Ausgeschlossen sind `date-range`, `pretty-units`, `rds-2-csv-time`, `return_null`, `Road_Intersection_fromFile`, `segment-by-speed-artefact`, `select-year` (archiviert) und `Convert-Times-1` (Fork). Der Lauf hat sie noch mitgemessen, die Auswertung zählt sie nicht. An den übrigen Apps ändert das nichts, weil jede App für sich gemessen wird.
 
 ---
 
 ## 3. Ergebnis
 
-Die erste Messung hat drei Schwächen des Packagers aufgedeckt (A–C, Abschnitt 4). Nach deren Behebung wurde neu gemessen. D kam später dazu, als eine App für die Case Study laufen musste (`case-study.md`). Nach D wurden nur die 9 Apps neu gemessen, die `providedAppFiles` deklarieren. Für alle anderen erzeugt der Packager dasselbe Dockerfile wie vorher.
+| Stufe (83 R-Function-Apps) | Apps | Anteil |
+| --- | ---: | ---: |
+| paketiert (CWL erzeugt) | 73 | 88,0 % |
+| Image gebaut | 66 | 79,5 % |
+| **erfolgreich gelaufen** | **28** | **33,7 %** |
 
-| Stufe (88 R-Function-Apps) | vorher | nach A+C | nach A+B+C | nach A–D |
-| --- | ---: | ---: | ---: | ---: |
-| paketiert (CWL erzeugt) | 74 (84,1 %) | 78 (88,6 %) | 78 (88,6 %) | **77 (87,5 %)** |
-| Image gebaut | 74 (84,1 %) | 78 (88,6 %) | 71 (80,7 %) | **70 (79,5 %)** |
-| erfolgreich gelaufen | 27 (30,7 %) | 28 (31,8 %) | 28 (31,8 %) | **29 (33,0 %)** |
-| Build-Zeit aller Images | 47 min | – | 9 min | – |
+| Endstatus | Apps | mit Datei-Setting | mit Setting ohne Default |
+| --- | ---: | ---: | ---: |
+| beim Paketieren gescheitert | 10 | 0 | 0 |
+| beim Build gescheitert | 7 | 0 | 3 |
+| zur Laufzeit gescheitert | 38 | 3 | 14 |
+| Timeout (Build oder Lauf) | 0 | – | – |
+| **läuft** | **28** | 3 | 19 |
 
-Dass im Stand „vorher“ jedes paketierte Image gebaut wurde, war ein Messfehler des Packagers und kein gutes Zeichen. Fehlgeschlagene Paketinstallationen fielen erst zur Laufzeit auf (siehe B). Der Rückgang bei „Image gebaut“ nach B ist deshalb gewollt: Die Fehler landen jetzt dort, wo sie entstehen. Dasselbe gilt für den Rückgang bei „paketiert“ nach D: `Y2Y_road_interaction` deklariert eine Datei, die es im Repository nicht gibt, und scheitert jetzt beim Paketieren statt erst zur Laufzeit.
+Ein Setting ohne Default verhindert den Lauf also nicht: 19 der 28 laufenden Apps haben eines.
 
----
+**Laufende Apps:** `Activity_Icarus_Sigfox`, `Adapt-TimeLag-to-RegularGaps`, `Annotate-with-Location`, `app-setting-showcase`, `change-projection`, `Convert-Times`, `Email-Alert`, `Filter-Day-or-Night`, `filter_by_duration`, `FilterData-bySeason`, `FilterData_byTime`, `MorningRep_AttrPlots`, `MorningRep_calcPropPlots`, `MorningRep_Maps`, `MorningRep_Overview`, `move2_loc-to-moveStack`, `plot_on_costum_basemap`, `Point-Cluster-Detection`, `rds2csv`, `RemoveOutliers`, `Speed_BetweenLocations`, `tag_diagnostics`, `thinData-byTime`, `Transfer-to-Location-Type`, `wind_support`, `write-GPX`, `write-raster`, `write-shapefile`.
 
-## 4. Korrekturen am Packager
+**Zeiten** (Sekunden pro App, über die Apps, die die Stufe erreicht haben):
 
-Bedingung für jede Korrektur: Sie muss allgemein sein, also jede App betreffen können. Sonderfälle für einzelne Apps oder Pakete wurden bewusst nicht eingebaut.
+| Stufe | n | Median | P25 | P75 | Max | Summe (min) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Paketieren | 83 | 1,8 | 1,6 | 1,9 | 2,5 | 2,4 |
+| Image bauen | 73 | 7,6 | 5,3 | 9,6 | 20,5 | 10,1 |
+| Ausführen | 66 | 5,8 | 4,3 | 6,3 | 508,7 | 17,7 |
+| Ausführen, nur erfolgreiche | 28 | 6,0 | 4,1 | 9,2 | 96,1 | 5,8 |
 
-### A. Setting-IDs, die keine JavaScript-Bezeichner sind
-
-- **Problem:** Die CWL schreibt `app-configuration.json` über eine JavaScript-Expression. Aus der Setting-ID `loc.err` wurde `loc.err: inputs.loc.err`, ein `SyntaxError`. Dasselbe passiert bei Bindestrichen (`auxiliary-file-a`). Betroffen waren 5 Apps.
-- **Lösung:** Schlüssel in Anführungszeichen, Zugriff über eckige Klammern: `"loc.err": inputs["loc.err"]`.
-- **Ergebnis:** Alle 5 Apps kommen über die Expression hinaus. Keine davon läuft danach erfolgreich, die Gründe liegen in den Apps selbst bzw. bei fehlenden Paketen.
-- **Code:** `generators.py` (`_build_js_entry`)
-
-### B. Installation der R-Pakete
-
-- **Problem:**
-  - Das generierte Dockerfile installierte die Pakete aus `appspec.json` mit `repos="https://cloud.r-project.org"`, also aus dem jeweils aktuellen CRAN, als Quellcode. Der Override stammt aus dem ersten Prototyp und hatte keinen fachlichen Grund. Er ist ein verbreitetes Muster für schlichte R-Images, in denen kein Repository eingestellt ist.
-  - Das Wrapper-Image (rocker) stellt aber bereits einen **datierten Snapshot** von Posits Paket-Repository mit Linux-Binärpaketen ein (`p3m.dev/cran/__linux__/noble/2025-10-30`). Der Override hob diese Festlegung wieder auf.
-  - Folgen:
-    - Pakete wurden unter amd64-Emulation kompiliert. Das ist langsam und scheiterte an fehlenden System-Headern (`ctmm` → `Rmpfr` → `mpfr.h`).
-    - Downloads liefen in Rs Standard-Timeout von 60 s (`move`).
-    - Die Builds waren nicht reproduzierbar, weil sie vom heutigen CRAN-Stand abhingen.
-  - `install.packages()` meldet einen Fehlschlag nur als **Warnung**. Das Image wurde trotzdem gebaut, und die App scheiterte erst zur Laufzeit mit `there is no package called …`.
-- **Lösung:**
-  - Der Override entfällt, die Pakete kommen aus dem Snapshot des Images. Dazu kommt `options(timeout = 600)`.
-  - Nach der Installation wird erneut geprüft, ob alle Pakete ladbar sind. Fehlt eines, bricht der Build mit `R packages could not be installed: <Pakete>` ab.
-- **Ergebnis:**
-  - Die Pakete sind auf das Snapshot-Datum festgelegt, passend dazu, dass auch der Commit gepinnt wird.
-  - Die Builds sind etwa 5-mal schneller (Median 7 statt 16 s).
-  - Fehlende Pakete erscheinen als Build-Fehler mit Namen.
-  - Keine zusätzliche App läuft erfolgreich: Die `ctmm`- und `move`-Apps kommen jetzt über `library()` hinaus, scheitern dann aber an ihrer eigenen Logik (Abschnitt 5.3).
-- **Code:** `generators.py` (`generate_dockerfile_content`)
-
-### C. `appspec.json` ohne `settings`
-
-- **Problem:** Der Packager lehnte eine `appspec.json` ohne `settings`-Schlüssel ab. Apps ohne Einstellungen lassen den Schlüssel aber legitim weg. Betroffen waren 4 Apps.
-- **Lösung:** `settings` ist optional (leere Liste). Abgelehnt wird nur noch eine `appspec.json`, die kein JSON-Objekt ist.
-- **Ergebnis:** Alle 4 Apps lassen sich paketieren. `pretty-units` läuft erfolgreich, die drei `ctmmMoveApp_*` scheitern zur Laufzeit am Datenmodell.
-- **Code:** `github.py` (`fetch_repo`)
-
-### D. Mitgelieferte Dateien (`providedAppFiles`)
-
-- **Problem:** Laut `developer_README.md` des offiziellen Templates `Template_R_Function_App` besteht das Bundle einer MoveApp aus drei Teilen:
-  1. `RFunction.R`,
-  2. allem unter `src/app/`,
-  3. allen Dateien und Verzeichnissen, die die `appspec.json` unter `providedAppFiles` deklariert (`{settingId, from}`).
-
-  Das Template enthält `providedAppFiles` seit 21.06.2023. Das SDK sucht diese Dateien in `getAuxiliaryFilePath()` unter `$USER_APP_FILE_HOME_DIR/provided-app-files/<settingId>/`. Der Packager übernahm nur `RFunction.R`. `write-shapefile` liest dort eine Tabelle mit Kurznamen für Movebank-Attribute, weil Spaltennamen in Shapefiles höchstens 10 Zeichen lang sein dürfen. Ohne die Tabelle bekam die App `NULL` und brach in `read.csv()` ab.
-- **Lösung:**
-  - Der Packager löst jeden Eintrag aus `providedAppFiles` am gepinnten Commit gegen den Dateibaum des Repositorys auf. Eine Datei bleibt eine Datei, ein Verzeichnis wird zu allen Dateien darin.
-  - Jede Datei kommt per `ADD` an die Stelle, an der das SDK sucht.
-  - Nennt ein Eintrag einen Pfad, den es im Repository nicht gibt, bricht das Paketieren mit einer Meldung ab. Die App würde die Datei sonst erst zur Laufzeit vermissen.
-- **Ergebnis:** 9 von 88 Apps deklarieren `providedAppFiles`, wirksam ist die Korrektur bei einer:
-
-  | App | Ergebnis |
-  | --- | --- |
-  | `write-shapefile` | **läuft jetzt** |
-  | `Y2Y_road_interaction` | scheitert beim Paketieren statt zur Laufzeit: Die deklarierte Datei fehlt |
-  | `app-setting-showcase`, `blank_R_template`, `Road_Intersection_fromFile` | unverändert. Sie lesen ihre Dateien über `getAppFilePath()` (Abschnitt 5.4) |
-  | `Add_Corine_Landcover2018` | unverändert. Deklariert ist nur die `.dbf`, das Corine-Raster, das die App ebenfalls liest, ist nicht im Repository |
-  | `group_proximity` | unverändert. Liest die Datei gar nicht und hat einen Syntaxfehler |
-  | `plot_on_costum_basemap` | unverändert, deklariert eine leere Liste und läuft |
-  | `Add_Elevation` | unverändert, ungültige `appspec.json` |
-
-  Die Korrektur folgt dem dokumentierten Format, nicht der Häufigkeit. Dass sie derzeit nur eine App rettet, ist ein Ergebnis und kein Gegenargument.
-- **Nicht übernommen:** `src/app/`. Keine der 87 erreichbaren R-Apps hat dort Dateien (`ctmmMoveApp_modelselection` war am 31.10. nicht mehr erreichbar). Das ist eine bekannte Lücke gegenüber dem Format, die aktuell keine App betrifft.
-- **Code:** `github.py` (`_resolve_provided_files`), `generators.py` (`generate_dockerfile_content`, `PROVIDED_APP_FILES_DIR`)
+Die Builds sind auch ohne Cache kurz, weil das Basis-Image die R-Umgebung der MoveApps-Vorlage schon enthält und jede App nur nachinstalliert, was ihr fehlt.
 
 ---
 
-## 5. Warum die übrigen 59 Apps nicht laufen
+## 4. Was der Packager dabei leistet
 
-Die Zuordnung basiert auf der Fehlermeldung jeder App (`summary.md`, Abschnitt „Failures“). Die Kategorien in 5.3 sind aus den Meldungen abgeleitet und nicht für jede App einzeln im Code nachvollzogen.
+Was der Packager aus einem Repository macht, bestimmt, wo eine App scheitert. Für die Ergebnisse sind diese Eigenschaften wichtig. Jede ist allgemein, Sonderfälle für einzelne Apps oder Pakete gibt es nicht.
 
-| Ursache | Apps | Verantwortung |
-| --- | ---: | --- |
-| `appspec.json` ist kein gültiges JSON | 10 | Repository |
-| deklarierte `providedAppFiles` fehlen im Repository | 1 | Repository |
-| R-Paket nicht mehr auf CRAN | 4 | Repository (veraltete Abhängigkeit) |
-| Binärpaket braucht fehlende Systembibliothek (`keyring`) | 3 | Grenze des Packagers |
-| Abhängigkeit nicht in `appspec.json` deklariert | 3 | Repository |
-| Für ein älteres SDK geschrieben (`getAppFilePath()`) | 3 | Repository (veraltetes SDK) |
-| Erwartet altes Datenmodell (`MoveStack`, `telemetry`) statt `move2` | 21 | Testbedingung / App |
-| Setting ohne sinnvollen Default bzw. fehlende Eingabe | 6 | Testbedingung |
-| Braucht Zugangsdaten oder Internet | 2 | Testbedingung |
-| Sonstige Fehler in der App | 6 | App |
-| **gesamt** | **59** | |
+- **Settings werden zu CWL-Inputs**, die CWL schreibt daraus `app-configuration.json`. Setting-IDs, die keine JavaScript-Bezeichner sind (`loc.err`, `auxiliary-file-a`), stehen dabei in Anführungszeichen (`"loc.err": inputs["loc.err"]`). Eine `appspec.json` ohne `settings` ist gültig (eine App ohne Einstellungen).
+- **R-Pakete kommen aus dem datierten Snapshot des Basis-Images** (P3M, Linux-Binärpakete), nicht aus dem jeweils aktuellen CRAN. Die Builds sind damit reproduzierbar und schnell, und die Pakete sind auf ein Datum festgelegt, so wie der Code auf einen Commit. Nach der Installation prüft der Build, ob jedes Paket ladbar ist, und bricht sonst mit `R packages could not be installed: <Pakete>` ab. Ein fehlendes Paket fällt also beim Build auf und nicht erst zur Laufzeit.
+- **Mitgelieferte Dateien (`providedAppFiles`)** gehören laut `developer_README.md` der Vorlage zum Bundle einer App. Der Packager löst jeden Eintrag am gepinnten Commit gegen den Dateibaum des Repositorys auf und legt jede Datei per `ADD` dort ab, wo das SDK sie sucht (`getAuxiliaryFilePath()`, unter `provided-app-files/<settingId>/`). Nennt ein Eintrag einen Pfad, den es nicht gibt, scheitert das Paketieren. Im Lauf bringen 5 Apps solche Dateien ins Image (`Add_Corine_Landcover2018`, `app-setting-showcase`, `blank_R_template`, `group_proximity`, `write-shapefile`). `write-shapefile` braucht sie, um zu laufen: Die App liest daraus eine Tabelle mit Kurznamen für Movebank-Attribute, weil Spaltennamen in Shapefiles höchstens 10 Zeichen lang sein dürfen.
+- **Die CWL startet die App selbst,** ohne Skript im Image: `EnvVarRequirement` setzt den Laufzeitvertrag des SDK (Eingabe, Ausgabe, Konfiguration, Verzeichnis der mitgelieferten Dateien), `InitialWorkDirRequirement` schreibt `app-configuration.json` und `run.R`, und `run.R` ruft `moveapps::runMoveAppsApp()` auf, den Einstiegspunkt des SDK. Weder die App noch das SDK werden verändert.
+- **Nicht abgebildet:** Dateien, die Nutzer hochladen (`USER_FILE`, abgekündigt `LOCAL_FILE`), und Dateien unter `src/app/` (Abschnitt 5.4 und 7).
 
-### 5.1 Fehler in der `appspec.json` (11, Paketieren)
+---
 
-`Add_Elevation`, `cloud-provider-download`, `Convert-Times-1`, `Daily-Rest-Sites`, `KML-output`, `move2TOtelemetry`, `moveStack2telemetry`, `Speed-Direction-Plots`, `Split-by-Time-Interval`, `stopovers`.
+## 5. Warum die übrigen 55 Apps nicht laufen
+
+Die Zuordnung basiert auf der Fehlermeldung jeder App (`results/summary.md`, Abschnitt „Failures“). Die Kategorien in 5.3 sind aus den Meldungen abgeleitet und nicht für jede App einzeln im Code nachvollzogen.
+
+Das Skript leitet selbst eine Ursache pro App ab (`CAUSE_RULES`, Abschnitt „Failures by cause“). Die Einteilung hier ist von Hand und weicht bei einigen Apps ab: `Filter-last-x-locations`, `Flight-Speed-Estimation` und `SegmentData-bySpeed` führt das Skript als „other“, hier zählen sie zum alten Datenmodell (`split()` auf einem `MoveStack`). `Mortality_by_Activity_Sensor` („setting without default“) und `telemetryTOmove2` („expects a telemetry object“, nach dem Namen) bei den Fehlern der App.
+
+| Ursache | Apps | Stufe | Verantwortung |
+| --- | ---: | --- | --- |
+| `appspec.json` ist kein gültiges JSON | 9 | Paketieren | Repository |
+| deklarierte `providedAppFiles` fehlen im Repository | 1 | Paketieren | Repository |
+| R-Paket nicht mehr auf CRAN | 4 | Build | Repository (veraltete Abhängigkeit) |
+| Binärpaket braucht fehlende Systembibliothek (`keyring`) | 3 | Build | Grenze des Packagers |
+| Abhängigkeit nicht in `appspec.json` deklariert | 2 | Laufzeit | Repository |
+| Für ein älteres SDK geschrieben (`getAppFilePath()`) | 1 | Laufzeit | Repository (veraltetes SDK) |
+| Erwartet altes Datenmodell (`MoveStack`, `telemetry`) statt `move2` | 23 | Laufzeit | Testbedingung / App |
+| Setting ohne sinnvollen Default bzw. fehlende Eingabe | 4 | Laufzeit | Testbedingung |
+| Braucht Zugangsdaten oder Internet | 2 | Laufzeit | Testbedingung |
+| Sonstige Fehler in der App | 6 | Laufzeit | App |
+| **gesamt** | **55** | | |
+
+### 5.1 Fehler in der `appspec.json` (10, Paketieren)
+
+**Kein gültiges JSON (9):** `Add_Elevation`, `cloud-provider-download`, `Daily-Rest-Sites`, `KML-output`, `move2TOtelemetry`, `moveStack2telemetry`, `Speed-Direction-Plots`, `Split-by-Time-Interval`, `stopovers`.
 
 Meist ist es ein Komma nach dem letzten Element einer Liste oder eines Objekts (`},\n]`), was JSON nach RFC 8259 verbietet. Der R-Parser von MoveApps (`jsonlite`) ist nachsichtiger, deshalb fällt das dort nicht auf. Ein nachsichtiger Parser im Packager wurde bewusst nicht eingebaut: Er würde Dateien akzeptieren, die nicht dem Format entsprechen.
 
-Dazu kommt seit D `Y2Y_road_interaction`: Die App deklariert `providedAppFiles` unter `provided-app-files/road_files/`, die Dateien liegen aber unter `files_move1/provided-app-files/road_files/`.
+**Deklarierte Datei fehlt (1):** `Y2Y_road_interaction` deklariert `providedAppFiles` unter `provided-app-files/road_files/`, die Dateien liegen aber unter `files_move1/provided-app-files/road_files/`.
 
-### 5.2 Abhängigkeiten (10)
+### 5.2 Abhängigkeiten (9)
 
 - **Nicht mehr auf CRAN (4, Build):**
   - `rgeos` und `maptools` (`Nest-Use-Radius`, `RoostSites`) wurden am 16.10.2023 auf Wunsch des Maintainers entfernt.
   - `moveVis` (`animation-moveVis`) wurde am 11.07.2023 entfernt.
   - `nestR` (`Nest-Detection`) gibt es nicht auf CRAN.
 
-  Die Apps hängen von Paketen ab, die nicht mehr gepflegt werden. Seit B scheitern sie beim Build und nennen das Paket.
+  Die Apps hängen von Paketen ab, die nicht mehr gepflegt werden. Sie scheitern beim Build, und die Meldung nennt das Paket.
 - **`keyring` braucht `libsecret` (3, Build):** `Movebank-Loc-move2`, `Movebank_NonLoc`, `multistudy_movebank_locations`.
-  - Das Binärpaket `keyring` aus dem Snapshot ist gegen `libsecret` gelinkt, und `libsecret-1.so.0` fehlt im Wrapper-Image. Aus dem Quellcode kompiliert, wie vor B, kommt `keyring` ohne `libsecret` aus.
+  - Das Binärpaket `keyring` aus dem Snapshot ist gegen `libsecret` gelinkt, und `libsecret-1.so.0` fehlt im Basis-Image. Das wurde von Hand im Image geprüft: Der Build-Log nennt nur das Paket, weil die Prüfung nach der Installation ihre Meldungen unterdrückt (`requireNamespace(quietly = TRUE)`). Aus dem Quellcode kompiliert kommt `keyring` ohne `libsecret` aus.
   - Das ist die Kehrseite von Binärpaketen: Sie setzen die Systembibliotheken voraus, gegen die sie gebaut wurden.
-  - Die Apps sind ohnehin Datenquellen, die Movebank-Zugangsdaten und Internet brauchen. Vor B sind sie zur Laufzeit gescheitert bzw. in den Timeout gelaufen. An der Erfolgszahl ändert sich also nichts.
+  - Die Apps sind Datenquellen, die Movebank-Zugangsdaten und Internet brauchen (Abschnitt 5.5). Liefen sie durch den Build, scheiterten sie unter den Testbedingungen zur Laufzeit. An der Erfolgszahl ändert das nichts.
   - **Bewusst nicht behoben.** Die allgemeine Lösung wäre ein Rückfall auf die Installation aus dem Quellcode (aus demselben Snapshot), wenn ein Binärpaket nicht ladbar ist. Eine einzelne Systembibliothek nachzurüsten wäre dagegen eine Sonderbehandlung.
-- **Nicht deklariert (3, Laufzeit):**
+- **Nicht deklariert (2, Laufzeit):**
   - `CTMM_Type_Example` (`suncalc`)
-  - `select-year` (`move`, hat gar keine Dependencies in der `appspec.json`)
   - `Y2Y-Road-Interaction-BaBA` (`BaBA`)
 
   Das Paket wird in `RFunction.R` geladen, steht aber nicht in der `appspec.json`. Der Packager kann nur installieren, was deklariert ist. Auf MoveApps fällt das vermutlich nicht auf, weil dort andere Pakete vorinstalliert sind.
 
-### 5.3 Altes Datenmodell (21, Laufzeit)
+### 5.3 Altes Datenmodell (23, Laufzeit)
 
-Ein großer Teil der Apps stammt aus der Zeit vor `move2` und ruft Methoden des Pakets `move` auf, die es für `move2`-Objekte nicht gibt. Beispiele: `timestamps()`, `idData()`, `namesIndiv()`, `extent()`, `angle()`, `timeLag()`, `split()`, Slot-Zugriff `data@timestamps`. Einige ctmm-Apps erwarten ein `telemetry`-Objekt.
+Ein großer Teil der Apps stammt aus der Zeit vor `move2` und ruft Methoden des Pakets `move` auf, die es für `move2`-Objekte nicht gibt. Beispiele: `timestamps()`, `idData()`, `namesIndiv()`, `extent()`, `angle()`, `timeLag()`, `split()`, Slot-Zugriff `data@timestamps`. Die ctmm-Apps erwarten ein `telemetry`-Objekt. Bei ihnen ist die Zuordnung am unsichersten: Ihre Fehler haben kein gemeinsames Muster, und der Eingabetyp wurde nicht geprüft.
 
-Betroffen sind: `ColoringLocationsAnnotateCtmm`, `ctmmMoveApp_akdepop`, `ctmmMoveApp_modelselection`, `ctmmMoveApp_speeddistance`, `DirectionOfMovement`, `Distance_BetweenLocations`, `Filter-by-IdData`, `Filter-last-x-days`, `Filter-last-x-locations`, `FilterData-by-IndivTime`, `FilterData-bySpace`, `Flight-Speed-Estimation`, `LDA_carcass_spec`, `moveStack-to-move2_loc`, `Natural_Earth_Annotation`, `poc-lage-files`, `segment-by-speed-artefact`, `SegmentData-bySpeed`, `telemetry2moveStack`, `TimeLag_BetweenLocations`, `TurningAngles_BetweenLocations`.
+Betroffen sind: `ColoringLocationsAnnotateCtmm`, `ctmm_akde`, `ctmm_akdepop`, `ctmm_modelselection`, `ctmm_occurrence`, `ctmm_overlap`, `ctmm_speeddistance`, `DirectionOfMovement`, `Distance_BetweenLocations`, `Filter-by-IdData`, `Filter-last-x-days`, `Filter-last-x-locations`, `FilterData-by-IndivTime`, `FilterData-bySpace`, `Flight-Speed-Estimation`, `LDA_carcass_spec`, `moveStack-to-move2_loc`, `Natural_Earth_Annotation`, `poc-lage-files`, `SegmentData-bySpeed`, `telemetry2moveStack`, `TimeLag_BetweenLocations`, `TurningAngles_BetweenLocations`.
 
 Auf MoveApps deklariert jede App ihren Eingabetyp (`MoveStack`, `move2_loc`, `telemetry`, …). Die Plattform reicht ihr nur passende Daten weiter. Diese Typangabe steht aber **nicht** in `appspec.json`, sondern nur in der Plattform. Der Packager kann sie deshalb nicht übernehmen, und die Evaluation gibt allen Apps denselben `move2`-Datensatz. Diese Fehlschläge zeigen also vor allem, dass die Apps einen anderen Eingabetyp erwarten, und kaum Schwächen des Packagers. Mit einem passenden Datensatz pro Eingabetyp liefe ein Teil davon vermutlich.
 
-### 5.4 Altes SDK (`getAppFilePath()`) und Datei-Settings (3, Laufzeit)
+### 5.4 Altes SDK (`getAppFilePath()`) und Datei-Settings (1, Laufzeit)
 
-`app-setting-showcase`, `blank_R_template` und `Road_Intersection_fromFile` rufen `getAppFilePath()` auf. Die Funktion gehörte zum Setting-Typ `LOCAL_FILE`. MoveApps hat beide abgekündigt und mit SDK 1.0.0 entfernt (Commit `2fda29d` vom 08.10.2025 in `moveapps-sdk-r-package`). Ersatz ist `USER_FILE` mit `getAuxiliaryFilePath()`. Das Wrapper-Image enthält SDK 1.0.1. Die drei Apps sind also für ein älteres SDK geschrieben. Das ist ein Versionskonflikt zwischen App und SDK, kein Fehler im Code der App.
+`blank_R_template` ruft `getAppFilePath()` auf. Die Funktion gehörte zum Setting-Typ `LOCAL_FILE`. MoveApps hat beide abgekündigt und mit SDK 1.0.0 entfernt (Commit `2fda29d` vom 08.10.2025 in `moveapps-sdk-r-package`). Ersatz ist `USER_FILE` mit `getAuxiliaryFilePath()`. Das Basis-Image enthält SDK 1.0.1. Die App ist also für ein älteres SDK geschrieben. Das ist ein Versionskonflikt zwischen App und SDK, kein Fehler im Code der App.
 
-Eine Kompatibilitätsschicht, die `getAppFilePath()` im Wrapper-Image wieder bereitstellt, wäre allgemein möglich. Sie wurde nicht gebaut, weil sie eine Funktion am Leben hielte, die MoveApps bewusst entfernt hat.
+Eine Kompatibilitätsschicht, die `getAppFilePath()` im Basis-Image wieder bereitstellt, wäre allgemein möglich. Sie wurde nicht gebaut, weil sie eine Funktion am Leben hielte, die MoveApps bewusst entfernt hat.
 
-**Dateien von Nutzern (`USER_FILE`) bildet der Packager nicht ab.** Ein solches Setting bleibt ein `string`-Input, eine Datei lässt sich darüber nicht übergeben. Seine `doc` sagt das („Not supported: a file for this setting cannot be passed in …“), ebenso der Kommentar in `inputs.yaml`. Der Input wird nicht weggelassen: Sonst fehlte der Schlüssel in `app-configuration.json`, und `rFunction()` bekäme das Argument gar nicht statt `NULL`. Apps, die ohne Datei laufen, könnten daran scheitern. Das SDK erwartet sie unter `uploaded-app-files/<settingId>/`. Von den 8 R-Apps mit Datei-Settings scheitert nur `Upload-File-from-Local` direkt daran, weil das Hochladen einer CSV ihr ganzer Zweck ist. `Point-Cluster-Detection` und `plot_on_costum_basemap` laufen, aber nur ohne ihre Datei-Funktion (eigene Orte bzw. eigene Basiskarte). Dieser Teil bleibt ungetestet. Die Dateien, die der Entwickler mitliefert (`providedAppFiles`), übernimmt der Packager seit D.
+**Dateien von Nutzern (`USER_FILE`) bildet der Packager nicht ab.** Ein solches Setting bleibt ein `string`-Input, eine Datei lässt sich darüber nicht übergeben. Seine `doc` sagt das („Not supported: a file for this setting cannot be passed in …“), ebenso der Kommentar in `inputs.yaml`. Der Input wird nicht weggelassen: Sonst fehlte der Schlüssel in `app-configuration.json`, und `rFunction()` bekäme das Argument gar nicht statt `NULL`. Apps, die ohne Datei laufen, könnten daran scheitern. Das SDK erwartet Uploads unter `uploaded-app-files/<settingId>/`.
+
+6 R-Apps haben Datei-Settings, 5 mit `USER_FILE` und eine mit `LOCAL_FILE` (`blank_R_template`):
+
+| App | Ergebnis |
+| --- | --- |
+| `Upload-File-from-Local` | scheitert, weil das Hochladen einer CSV ihr ganzer Zweck ist (gezählt in 5.5) |
+| `app-setting-showcase`, `Point-Cluster-Detection`, `plot_on_costum_basemap` | laufen, aber ohne ihre Datei-Funktion (z. B. eigene Orte bzw. eigene Basiskarte). Dieser Teil bleibt ungetestet |
+| `group_proximity` | scheitert vorher an einem Syntaxfehler (5.6) |
+| `blank_R_template` | scheitert am alten SDK (oben) |
 
 **Warum das nicht umgesetzt wurde:** Aufwand und Nutzen stehen in keinem Verhältnis.
 
-- **Nutzen:** Die Erfolgsquote stiege höchstens um eine App (`Upload-File-from-Local`). Zwei laufende Apps würden vollständiger getestet. Die `LOCAL_FILE`-Apps scheitern vorher am alten SDK.
+- **Nutzen:** Die Erfolgsquote stiege höchstens um eine App (`Upload-File-from-Local`). Drei laufende Apps würden vollständiger getestet. Die `LOCAL_FILE`-App scheitert vorher am alten SDK.
 - **Aufwand:**
-  - **Neues Wrapper-Image:** `InitialWorkDirRequirement` legt Dateien nur im CWL-Arbeitsverzeichnis ab. Das SDK sucht Uploads aber unter `$USER_APP_FILE_HOME_DIR`, und das setzt `cwl-wrapper.sh` fest auf einen Pfad im Image. Das Skript müsste also geändert werden. Weil es ins Wrapper-Image eingebaut ist, hieße das: neues Tag, neuer Build, `DEFAULT_WRAPPER_IMAGE` anheben.
+  - **Packager:** Pro Datei-Setting ein `File?`-Input, den `InitialWorkDirRequirement` unter `uploaded-app-files/<settingId>/` im Arbeitsverzeichnis ablegt, und die Umgebungsvariable des SDK für Uploads in der `EnvVarRequirement` auf dieses Verzeichnis. Weil die CWL die App selbst startet (Abschnitt 4), braucht das kein neues Basis-Image.
   - **Component Repository:** Ein `File?`-Input ist ein neuer Eingangs-Port ohne bekanntes Format. Betroffen wären die Ports der Tools, die Portkompatibilität, der Workflow-Builder, der solche Eingänge als Workflow-Inputs anbieten müsste, und die Generierung der Workflow-CWL.
   - **Evaluation:** Pro betroffener App bräuchte es eine passende Testdatei.
 
-### 5.5 Testbedingungen (8, Laufzeit)
+### 5.5 Testbedingungen (6, Laufzeit)
 
-- **Setting ohne Default bzw. fehlende Eingabe (6):** `Daily-Proportions`, `date-range`, `DistanceMoved`, `Filter-Unrealistic-Values`, `rds-2-csv-time`, `Upload-File-from-Local`. Die App braucht eine Nutzerentscheidung, z. B. „Please select an option in the setting …“, oder eine Spalte bzw. Datei, die der Testdatensatz nicht hat.
-- **Zugangsdaten bzw. Internet (2):** `movebank-download` (Movebank-Login), `OSM-Data` (Overpass-API). CWL startet Container mit `--net=none`, und Zugangsdaten gibt es im Test nicht.
+- **Setting ohne Default bzw. fehlende Eingabe (4):** `Daily-Proportions`, `DistanceMoved`, `Filter-Unrealistic-Values`, `Upload-File-from-Local`. Die App braucht eine Nutzerentscheidung, z. B. „Please select an option in the setting …“, oder eine Spalte bzw. Datei, die der Testdatensatz nicht hat.
+- **Zugangsdaten bzw. Internet (2):** `movebank-download` (Movebank-Login), `OSM-Data` (Overpass-API). cwltool startet Container mit `--net=none`, und Zugangsdaten gibt es im Test nicht.
 
 ### 5.6 Sonstige Fehler in der App (6, Laufzeit)
 
-`group_proximity` (Syntaxfehler in `RFunction.R`), `link-r-python` (definiert kein `rFunction`), `Add_Corine_Landcover2018`, `Mortality_by_Activity_Sensor`, `dynBrownianBridge`, `telemetryTOmove2`. Die Fehler entstehen in der Logik der App, mit den Testdaten bzw. den Defaults.
+`group_proximity` (Syntaxfehler in `RFunction.R`), `link-r-python` (definiert kein `rFunction`), `Add_Corine_Landcover2018`, `Mortality_by_Activity_Sensor`, `dynBrownianBridge`, `telemetryTOmove2`. Die Fehler entstehen in der Logik der App, mit den Testdaten bzw. den Defaults. `Add_Corine_Landcover2018` deklariert als mitgelieferte Datei nur die `.dbf`. Das Corine-Raster, das die App ebenfalls liest, ist nicht im Repository.
 
 ### 5.7 Zuordnung zu den Anforderungen P1–P4
 
@@ -219,70 +206,72 @@ MoveApps sieht alle vier vor. Trotzdem verletzt jede einzelne App mindestens ein
 
 | Anforderung | verletzt durch | Ebene | Apps | Stufe | Abschnitt |
 | --- | --- | --- | ---: | --- | --- |
-| **P1** Parameter maschinenlesbar | `appspec.json` ist kein gültiges JSON | App | 10 | Paketieren | 5.1 |
-| **P2** Dateien in bekanntem Format | Eingabetyp (`MoveStack`, `telemetry`, `move2`) steht nur in der Plattform, nicht in `appspec.json`: Das `.rds` hat kein deklariertes Format | Plattform | 21 | Laufzeit | 5.3 |
+| **P1** Parameter maschinenlesbar | `appspec.json` ist kein gültiges JSON | App | 9 | Paketieren | 5.1 |
+| **P2** Dateien in bekanntem Format | Eingabetyp (`MoveStack`, `telemetry`, `move2`) steht nur in der Plattform, nicht in `appspec.json`: Das `.rds` hat kein deklariertes Format | Plattform | 23 | Laufzeit | 5.3 |
 | **P3** Code und Abhängigkeiten abrufbar | deklarierte `providedAppFiles` fehlen im Repository | App | 1 | Paketieren | 5.1 |
 | | Paket nicht mehr auf CRAN | App | 4 | Build | 5.2 |
-| | Abhängigkeit nicht in `appspec.json` deklariert | App | 3 | Laufzeit | 5.2 |
-| **P4** Laufzeitvertrag reproduzierbar | App ist gegen eine ältere Version des Vertrags geschrieben (`getAppFilePath()`, entfernt mit SDK 1.0.0) | App ↔ Plattform-Version | 3 | Laufzeit | 5.4 |
+| | Abhängigkeit nicht in `appspec.json` deklariert | App | 2 | Laufzeit | 5.2 |
+| **P4** Laufzeitvertrag reproduzierbar | App ist gegen eine ältere Version des Vertrags geschrieben (`getAppFilePath()`, entfernt mit SDK 1.0.0) | App ↔ Plattform-Version | 1 | Laufzeit | 5.4 |
 | *keine (Grenze des Packagers)* | Binärpaket `keyring` braucht `libsecret`, die im Image fehlt | – | 3 | Build | 5.2 |
-| *keine (Testbedingung)* | Setting ohne sinnvollen Default bzw. fehlende Eingabe | – | 6 | Laufzeit | 5.5 |
+| *keine (Testbedingung)* | Setting ohne sinnvollen Default bzw. fehlende Eingabe | – | 4 | Laufzeit | 5.5 |
 | *keine (Testbedingung)* | braucht Zugangsdaten oder Internet | – | 2 | Laufzeit | 5.5 |
 | *keine (App)* | Fehler in der Logik der App | – | 6 | Laufzeit | 5.6 |
-| **gesamt** | | | **59** | | |
+| **gesamt** | | | **55** | | |
 
-Zusätzlich, außerhalb des Scopes: **27 Shiny-Apps** erfüllen P1–P4, brauchen aber während des Laufs eine Person, die in der Oberfläche etwas einstellt. Ausführung ohne Interaktion ist also eine weitere Bedingung, die P1–P4 nicht abdecken.
+Zusätzlich, außerhalb des Scopes: **20 Shiny-Apps** (von 25, die übrigen 5 sind archiviert oder Forks) erfüllen P1–P4, brauchen aber während des Laufs eine Person, die in der Oberfläche etwas einstellt. Ausführung ohne Interaktion ist also eine weitere Bedingung, die P1–P4 nicht abdecken.
 
 Lesart:
 
-- **Jede Anforderung wird verletzt** (P1: 10, P2: 21, P3: 8, P4: 3), zusammen bei 42 der 59 Apps, die nicht laufen. Die übrigen 17 liegen an der Testanordnung, an der App selbst oder an einer Grenze des Packagers.
+- **Jede Anforderung wird verletzt** (P1: 9, P2: 23, P3: 7, P4: 1), zusammen bei 40 der 55 Apps, die nicht laufen. Die übrigen 15 liegen an der Testanordnung, an der App selbst oder an einer Grenze des Packagers.
 - **Nur P2 ist auf Ebene der Plattform verletzt.** MoveApps kennt den Eingabetyp jeder App, legt ihn aber nicht dort ab, wo der Packager ihn lesen kann. Alle anderen Verletzungen gehen auf einzelne Apps zurück. Die Plattform sieht die Anforderung vor, prüft sie aber nicht: `jsonlite` akzeptiert ungültiges JSON, und nicht deklarierte Pakete fallen nicht auf, weil auf MoveApps andere vorinstalliert sind.
 - **P4 gilt pro Version des Vertrags.** Eine App ist gegen eine bestimmte SDK-Version geschrieben, das Basis-Image bietet genau eine. Deshalb wird das Basis-Image auf einen Stand der Vorlage festgelegt und nur bewusst aktualisiert (`basis-image-build.md`).
 - **Die Zuordnung ist vereinfacht:** Der `keyring`-Fall ließe sich auch P3 zuordnen, denn Systembibliotheken deklariert `appspec.json` nicht. Er ist hier als Grenze des Packagers geführt, weil der Bau aus dem Quellcode ohne `libsecret` auskommt.
-
-**Lauf vom 03.11.2026** (Variante 2: Start der App über die CWL statt über `cwl-wrapper.sh`, Image `moveapps-r-base:r4.5.1-2`, Ergebnisse in `output/variante2/`): Die 131 Repositories, die in beiden Läufen vorkommen, enden alle im selben Status. Die Organisation hat sich seitdem geändert, es sind jetzt 91 R-Function-Apps:
-
-- `ctmmMoveApp_modelselection` heißt jetzt `ctmm_modelselection`, weiterhin P2.
-- Neu sind `ctmm_akdepop` und `ctmm_speeddistance` (beide P2) sowie `ctmm_overlap` (P1, ungültiges JSON).
-
-Damit verletzen 45 der 62 Apps, die nicht laufen, eine der Anforderungen (P1: 11, P2: 23, P3: 8, P4: 3). Die übrigen 17 sind dieselben wie am 31.10.
 
 ---
 
 ## 6. Einordnung
 
-- **Paketieren gelingt bei 87,5 %:** Alle restlichen Fehlschläge in dieser Stufe liegen an den Repositories: 10 ungültige `appspec.json`-Dateien und eine deklarierte Datei, die fehlt.
+- **Paketieren gelingt bei 88,0 %:** Alle 10 Fehlschläge in dieser Stufe liegen an den Repositories: 9 ungültige `appspec.json`-Dateien und eine deklarierte Datei, die fehlt.
 - **Bauen gelingt bei 79,5 %:** Die 7 Build-Fehler gehen auf Abhängigkeiten zurück, die nicht mehr verfügbar sind (4), und auf eine Systembibliothek, die für ein Binärpaket fehlt (3).
-- **Laufen gelingt bei 33,0 %:** Die größte Gruppe der Fehlschläge (21 von 41) liegt am Eingabetyp. Die Apps erwarten `MoveStack` oder `telemetry`, getestet wurde einheitlich mit `move2`. Grenzen des Packagers im engeren Sinn sind nur die Dateien von Nutzern (Abschnitt 5.4) und die `keyring`-Bibliothek (5.2).
+- **Laufen gelingt bei 33,7 %:** Die größte Gruppe der Fehlschläge zur Laufzeit (23 von 38) liegt am Eingabetyp. Die Apps erwarten `MoveStack` oder `telemetry`, getestet wurde einheitlich mit `move2`. Grenzen des Packagers im engeren Sinn sind nur die Dateien von Nutzern (Abschnitt 5.4) und die `keyring`-Bibliothek (5.2).
 
-Rechnet man die Fälle heraus, für die das Repository verantwortlich ist (ungültige `appspec.json`, fehlende deklarierte Datei, Pakete nicht mehr auf CRAN, nicht deklarierte Abhängigkeiten, veraltetes SDK: 21 Apps), laufen 29 von 67 Apps (43,3 %). Der Rest scheitert überwiegend am Eingabetyp bzw. an den Testbedingungen.
+Rechnet man die Fälle heraus, für die das Repository verantwortlich ist (ungültige `appspec.json`, fehlende deklarierte Datei, Pakete nicht mehr auf CRAN, nicht deklarierte Abhängigkeiten, veraltetes SDK: 17 Apps), laufen 28 von 66 Apps (42,4 %). Der Rest scheitert überwiegend am Eingabetyp bzw. an den Testbedingungen.
+
+---
 
 ## 7. Grenzen der Methode
 
 - **Ein Datensatz für alle Apps:** Der Eingabetyp der Apps ist nicht bekannt (Abschnitt 5.3).
 - **Nur Defaults:** Settings ohne Default bleiben `null`, es gibt keine Zugangsdaten und kein Netzwerk im Container.
 - **Keine Dateien von Nutzern:** Der Packager kann sie nicht übergeben (Abschnitt 5.4). Eine App, deren Zweck eine solche Datei ist, lässt sich nicht ausführen. Apps mit optionaler Datei zählen als „läuft“, obwohl ihr Datei-Teil nicht ausgeführt wurde.
+- **`src/app/` wird nicht übernommen,** obwohl es laut Vorlage zum Bundle gehört. Ob eine App dort Dateien hat, wurde im Lauf nicht geprüft.
 - **Erfolg ist technisch definiert:** Eine `output.rds` existiert. Ob ihr Inhalt fachlich stimmt, wird nicht geprüft.
-- **Momentaufnahme:**
-  - Die Repositories wurden auf dem jeweils aktuellen Commit des Default-Branches gemessen.
-  - Die R-Pakete stammen aus dem P3M-Snapshot vom 30.10.2025.
-  - Das Wrapper-Image ist `ghcr.io/distr0hopper/moveapps-r-wrapper:r4.5.1-1`.
-- **Archivierte Repositories und Forks sind mitgezählt** (7 bzw. 4 der 88 Apps). Sie sind in `results.csv` markiert.
+- **Ursachen sind aus Fehlermeldungen abgeleitet,** nicht für jede App im Code nachvollzogen (Abschnitt 5).
+- **Momentaufnahme:** Gemessen wurde am 27.11.2026 auf dem jeweils aktuellen Commit des Default-Branches. Der Commit jeder App steht in `results.csv`. Die Organisation ändert sich laufend: Repositories kommen und gehen, Apps bekommen neue Commits. Ein späterer Lauf ist nur bei denselben Commits vergleichbar.
+- **Archivierte Repositories und Forks sind ausgeschlossen** (7 bzw. 1 der 91 R-Function-Apps, Abschnitt 2). Damit fehlen auch zwei Apps, die laufen (`pretty-units`, `return_null`). Mit ihnen liefen 30 von 91 Apps (33,0 %), die Quote ändert sich also kaum. In `results.csv` sind sie als `excluded` geführt, ihre gemessenen Ergebnisse stehen in `results.jsonl`.
+
+---
 
 ## 8. Ausblick
 
-- **Dateien von Nutzern:** `USER_FILE` als `File?` in die CWL übernehmen und per `InitialWorkDirRequirement` unter `uploaded-app-files/<id>/` im Arbeitsverzeichnis bereitstellen. Das SDK liest die Pfade aus den Umgebungsvariablen `USER_APP_FILE_UPLOAD_DIR` und `USER_APP_FILE_FALLBACK_DIR`. `cwl-wrapper.sh` kann Uploads damit ins Arbeitsverzeichnis lenken, während die `providedAppFiles` im Image bleiben. Im Component Repository wäre das ein zusätzlicher Eingangs-Port. `LOCAL_FILE` ist abgekündigt und braucht keine Unterstützung. Voraussetzung ist ein neues Tag des Wrapper-Images, warum es bisher fehlt, steht in Abschnitt 5.4.
-- **`src/app/` mitnehmen,** sobald eine App es nutzt. Es geht über denselben Mechanismus wie die Verzeichnisse aus `providedAppFiles` (Abschnitt 4, D).
+- **Dateien von Nutzern:** `USER_FILE` als `File?` in die CWL übernehmen und per `InitialWorkDirRequirement` unter `uploaded-app-files/<id>/` im Arbeitsverzeichnis bereitstellen. Das SDK liest die Pfade aus den Umgebungsvariablen `USER_APP_FILE_UPLOAD_DIR` und `USER_APP_FILE_FALLBACK_DIR`. Die CWL kann Uploads damit über ihre `EnvVarRequirement` ins Arbeitsverzeichnis lenken, während die `providedAppFiles` im Image bleiben. Im Component Repository wäre das ein zusätzlicher Eingangs-Port. `LOCAL_FILE` ist abgekündigt und braucht keine Unterstützung. Warum es bisher fehlt, steht in Abschnitt 5.4.
+- **`src/app/` mitnehmen,** sobald eine App es nutzt. Es geht über denselben Mechanismus wie die Verzeichnisse aus `providedAppFiles` (Abschnitt 4).
 - **Eingabetyp:** von der MoveApps-Plattform beziehen (er steht nicht in `appspec.json`), in der CWL als Format des Eingangs-Ports hinterlegen und in der Evaluation pro Typ einen passenden Datensatz verwenden.
-- **`renv.lock` der Repositories auswerten** (62 von 88 Apps haben eine): Sie enthält exakte Versionen und auch GitHub-Quellen, z. B. `moveVis`. Ausgerechnet die alten Apps mit verschwundenen Abhängigkeiten haben aber meist keine.
+- **`renv.lock` der Repositories auswerten,** wo es eine gibt: Sie enthält exakte Versionen und auch GitHub-Quellen, z. B. `moveVis`.
 - **Rückfall auf die Installation aus dem Quellcode,** wenn ein Binärpaket wegen fehlender Systembibliotheken nicht ladbar ist (Abschnitt 5.2).
+
+---
 
 ## 9. Reproduktion
 
+Vom Wurzelverzeichnis des Repositorys aus, mit dem Python des Packagers (das Skript importiert ihn):
+
 ```bash
-cd automated-packaging && source .venv/bin/activate   # Packager + cwltool
-export GITHUB_TOKEN=ghp_...                           # ~5 API-Aufrufe pro App
-python evaluation/evaluate_movestore.py --jobs 2      # alle 135 Repositories
-python evaluation/evaluate_movestore.py --resume      # nach einem Abbruch fortsetzen
-python evaluation/evaluate_movestore.py --only RemoveOutliers   # einzelne Apps
+export GITHUB_TOKEN=ghp_...                                           # ~5 API-Aufrufe pro App
+PY=automated-packaging/.venv/bin/python
+$PY evaluation/movestore/evaluate_movestore.py --jobs 1 --no-cache \
+  --cwltool backend-python/.venv/bin/cwltool                          # alle Repositories, wie im Lauf
+$PY evaluation/movestore/evaluate_movestore.py --resume               # nach einem Abbruch fortsetzen
+$PY evaluation/movestore/evaluate_movestore.py --report-only \
+  --out evaluation/movestore/results                                  # Berichte aus results.jsonl neu erzeugen
 ```

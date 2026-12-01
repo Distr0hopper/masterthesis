@@ -6,7 +6,8 @@ For each repository of https://github.com/movestore the script determines how fa
   1. discover   list all repositories of the organisation (GitHub REST API)
   2. classify   decide from the files in the repository what it is; only R function apps
                 (appspec.json-based apps with an RFunction.R) are in scope of the packager,
-                templates, Shiny apps, Python apps and repositories without an app are excluded
+                templates, Shiny apps, Python apps and repositories without an app are excluded,
+                and so are archived repositories and forks (see in_scope)
   3. package    generate the CWL CommandLineTool with the packager (package_repo)
   4. build      build the per-app Docker image from the dockerFile embedded in the CWL
   5. run        execute the CWL with cwltool on a test dataset (move2 object), every setting
@@ -18,15 +19,21 @@ file: the packager cannot pass one in yet, so they are marked and reported separ
 
 Every app ends in exactly one status, so the counts form a funnel. Results are appended to
 results.jsonl as they come in (an interrupted run continues with --resume) and summarised in
-results.csv and summary.md.
+results.csv and summary.md: funnel, times per stage, and every failure with a cause that fixed
+rules (CAUSE_RULES) derive from its error. The run environment is kept in environment.json, so
+--report-only recomputes both reports from a finished run, and --compare lists what differs
+from another run.
 
-Requirements: the packager installed (pip install -e .), Docker, cwltool, and a GitHub token
-in GITHUB_TOKEN (packaging makes ~5 API calls per app, unauthenticated GitHub allows 60/h).
+Requirements: the packager installed (pip install -e . in automated-packaging/), Docker,
+cwltool, and a GitHub token in GITHUB_TOKEN (packaging makes ~5 API calls per app,
+unauthenticated GitHub allows 60/h). Run it with the packager's Python, from the repo root:
 
 Usage:
-    python evaluation/evaluate_movestore.py --input input-files/input1.rds
-    python evaluation/evaluate_movestore.py --only RemoveOutliers --only Geofence
-    python evaluation/evaluate_movestore.py --resume --jobs 2
+    automated-packaging/.venv/bin/python evaluation/movestore/evaluate_movestore.py
+    ... evaluate_movestore.py --only RemoveOutliers --only Geofence
+    ... evaluate_movestore.py --resume --jobs 2
+    ... evaluate_movestore.py --report-only --out evaluation/movestore/results
+    ... evaluate_movestore.py --report-only --compare other-run/results.jsonl
 """
 
 from __future__ import annotations
@@ -40,7 +47,9 @@ import shutil
 import subprocess
 import sys
 import threading
+import statistics
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -57,6 +66,9 @@ from moveapps_cwl_packager.packager import (
     PackagingError,
     package_repo,
 )
+
+#: the packager under evaluation - its commit goes into environment.json, its test data is the input
+PACKAGER_DIR = Path(__file__).resolve().parents[2] / "automated-packaging"
 
 ORG = "movestore"
 API = "https://api.github.com"
@@ -101,7 +113,71 @@ class Result:
     build_seconds: float = 0.0
     run_seconds: float = 0.0
     error: str = ""
+    cause: str = ""  # derived from status and error by CAUSE_RULES when the reports are written
     finished_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+
+@dataclass(frozen=True)
+class CauseRule:
+    """A failure has this cause when its status is one of statuses and pattern is found in its
+    error (or, with on_repo, in the repository name) and, if given, when holds for the result."""
+
+    statuses: frozenset[str]
+    pattern: str
+    cause: str
+    when: Callable[[dict], bool] | None = None
+    on_repo: bool = False
+
+
+PACKAGE, BUILD, RUN = frozenset({"package_failed"}), frozenset({"build_failed"}), frozenset({"run_failed"})
+
+# The first matching rule gives the cause, so the specific rules come before the general ones.
+# Only what the error itself shows: whether an R package is still on CRAN, for example, is not
+# decided here. A failure no rule matches gets "other".
+CAUSE_RULES = [
+    CauseRule(PACKAGE, r"not a valid MoveApps R app: (Expecting|Invalid|Extra data|Unterminated)",
+              "appspec.json is not valid JSON"),
+    CauseRule(PACKAGE, r"providedAppFiles .* not in the repository",
+              "providedAppFiles names a path that is not in the repository"),
+    CauseRule(BUILD, r"R packages could not be installed",
+              "an R package the app declares cannot be installed"),
+    CauseRule(RUN, r"Error in source\(.*RFunction\.R", "RFunction.R does not parse"),
+    CauseRule(RUN, r'inherited method .*"move2"|applied to an object of class "move2"',
+              "calls the move (moveStack) API on the move2 input"),
+    CauseRule(RUN, r"there is no package called",
+              "loads an R package that is not installed (not declared in appspec.json)"),
+    CauseRule(RUN, r'could not find function "getAppFilePath"',
+              "calls getAppFilePath(), which the moveapps SDK of the image does not export"),
+    CauseRule(RUN, r"without internet|Could not resolve host", "needs internet access"),
+    CauseRule(RUN, r"movebankLogin", "needs Movebank credentials"),
+    CauseRule(RUN, r"Please select an option|argument is of length zero|is not character or numeric",
+              "a setting without default is null", when=lambda r: r["settings_without_default"] > 0),
+    CauseRule(RUN, r".", "file setting: no file passed in", when=lambda r: bool(r.get("file_settings"))),
+    CauseRule(RUN, r"object 'rFunction' not found", "RFunction.R defines no rFunction"),
+    # appspec.json does not declare the input type (MoveApps keeps it with the app's registration),
+    # so this rule goes by the repository name and comes after every rule on the error
+    CauseRule(RUN, r"(?i)ctmm|telemetry", "probably expects a ctmm telemetry object (by repository name)",
+              on_repo=True),
+    CauseRule(frozenset({"build_timeout", "run_timeout"}), r"", "timeout"),
+]
+
+
+def in_scope(result: dict) -> bool:
+    """An R function app that is neither archived nor a fork. Archiving hides a repository on
+    purpose - it is most likely no longer maintained - and a fork repeats an app that is
+    counted already (or one from outside the organisation)."""
+    return result["category"] == R_FUNCTION_APP and not result["archived"] and not result["fork"]
+
+
+def failure_cause(result: dict) -> str:
+    if not in_scope(result) or result["status"] == "success":
+        return ""
+    for rule in CAUSE_RULES:
+        text = result["repo"] if rule.on_repo else result["error"]
+        if (result["status"] in rule.statuses and re.search(rule.pattern, text)
+                and (rule.when is None or rule.when(result))):
+            return rule.cause
+    return "other"
 
 
 # ---------------------------------------------------------------------------
@@ -261,7 +337,8 @@ def evaluate_app(result: Result, args: argparse.Namespace) -> Result:
     start = time.monotonic()
     try:
         code = run_logged(
-            ["docker", "build", "--platform", "linux/amd64", "--tag", image, "-"],
+            ["docker", "build", "--platform", "linux/amd64", "--tag", image,
+             *(["--no-cache"] if args.no_cache else []), "-"],
             app_dir / "build.log",
             args.build_timeout,
             stdin=docker["dockerFile"],
@@ -272,6 +349,11 @@ def evaluate_app(result: Result, args: argparse.Namespace) -> Result:
     finally:
         result.build_seconds = round(time.monotonic() - start, 1)
     if code != 0:
+        # BuildKit could not fetch a file the Dockerfile ADDs (e.g. a 429 from
+        # raw.githubusercontent.com): that is no property of the app, so it is left for --resume
+        fetch_failed = re.search(r"ERROR: .*invalid response status \d+", (app_dir / "build.log").read_text(errors="replace"))
+        if fetch_failed:
+            raise RuntimeError(f"docker build could not fetch a file: {fetch_failed.group(0)}")
         result.status = "build_failed"
         result.error = build_error(app_dir / "build.log")
         return result
@@ -322,32 +404,102 @@ def load_results(path: Path) -> dict[str, dict]:
     return {row["repo"]: row for row in rows}
 
 
-def write_reports(out: Path, results: list[dict], input_file: Path, default_image: str) -> str:
+def run_environment(args: argparse.Namespace) -> dict[str, str]:
+    """What the numbers depend on besides the apps: the packager's commit (marked dirty when
+    its sources differ from it), the default image, cwltool and Docker."""
+    package_dir = PACKAGER_DIR
+
+    def output(cmd: list[str]) -> str:
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, cwd=package_dir).stdout.strip()
+        except OSError:
+            return "unknown"
+
+    commit = output(["git", "rev-parse", "--short", "HEAD"])
+    if output(["git", "status", "--porcelain", "--", "moveapps_cwl_packager"]):
+        commit += " (dirty)"
+    return {
+        "packager commit": commit,
+        "default image": args.default_image,
+        "cwltool": output([args.cwltool, "--version"]).split(" ")[-1],
+        "docker": output(["docker", "version", "--format", "{{.Server.Version}}"]),
+        "build platform": "linux/amd64",
+        "build cache": "off" if args.no_cache else "on",
+        "test input": args.input.name,
+        "timeouts": f"build {args.build_timeout} s, run {args.run_timeout} s",
+        "jobs": str(args.jobs),
+    }
+
+
+def time_rows(apps: list[dict]) -> list[str]:
+    """Seconds per stage over the apps that reached it, and once over the successful apps."""
+    rows = []
+    for label, key, subset in (
+        ("package", "package_seconds", apps),
+        ("build", "build_seconds", apps),
+        ("run", "run_seconds", apps),
+        ("run, successful apps", "run_seconds", [r for r in apps if r["status"] == "success"]),
+    ):
+        values = sorted(r[key] for r in subset if r[key] > 0)
+        if len(values) < 2:
+            continue
+        p25, _, p75 = statistics.quantiles(values, n=4, method="inclusive")
+        rows.append(
+            f"| {label} | {len(values)} | {statistics.median(values):.1f} | {p25:.1f} | "
+            f"{p75:.1f} | {values[-1]:.1f} | {sum(values) / 60:.1f} |"
+        )
+    return rows
+
+
+def code(text: str) -> str:
+    """Markdown code span that survives backticks in R errors such as `map()`."""
+    return f"`` {text} ``" if text else ""
+
+
+def first_error_line(result: dict) -> str:
+    error_lines = result["error"].splitlines() or [""]
+    r_errors = [line for line in error_lines if is_r_error(line)]
+    return (r_errors or error_lines)[-1][:200]
+
+
+def write_reports(out: Path, results: list[dict], environment: dict[str, str]) -> str:
     results = sorted(results, key=lambda r: r["repo"].lower())
+    for r in results:
+        # a run from before in_scope evaluated archived apps and forks too - they count as
+        # excluded all the same, their recorded result stays in results.jsonl
+        if not in_scope(r):
+            r["status"] = "excluded"
+        r["cause"] = failure_cause(r)
     with (out / "results.csv").open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(Result.__dataclass_fields__))
+        # lineterminator: csv ends rows with \r\n by default, the repository uses \n
+        writer = csv.DictWriter(fh, fieldnames=list(Result.__dataclass_fields__), extrasaction="ignore",
+                                lineterminator="\n")
         writer.writeheader()
         writer.writerows(results)
 
-    def count(predicate) -> int:
-        return sum(1 for r in results if predicate(r))
-
-    apps = [r for r in results if r["category"] == R_FUNCTION_APP]
+    apps = [r for r in results if in_scope(r)]
     n_apps = len(apps)
+    r_apps = [r for r in results if r["category"] == R_FUNCTION_APP]
+    archived_apps = sum(1 for r in r_apps if r["archived"])
+    forked_apps = sum(1 for r in r_apps if r["fork"] and not r["archived"])
+
+    def count(predicate) -> int:
+        return sum(1 for r in apps if predicate(r))
 
     def pct(n: int) -> str:
         return f"{100 * n / n_apps:.1f} %" if n_apps else "-"
 
-    packaged = count(lambda r: r["category"] == R_FUNCTION_APP and r["status"] != "package_failed")
+    packaged = count(lambda r: r["status"] != "package_failed")
     built = count(lambda r: r["status"] in ("run_failed", "run_timeout", "success"))
     ran = count(lambda r: r["status"] == "success")
 
+    # when the run ended, not when this report was written - --report-only gives the same file
+    ended = max((datetime.fromisoformat(r["finished_at"]) for r in results), default=datetime.now(timezone.utc))
     lines = [
         f"# Evaluation of the MoveApps CWL packager on github.com/{ORG}",
         "",
-        f"- date: {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC",
-        f"- default image: `{default_image}`",
-        f"- test input: `{input_file.name}`",
+        f"- date: {ended.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC",
+        *(f"- {key}: `{value}`" for key, value in environment.items()),
         "",
         "## Repositories",
         "",
@@ -365,6 +517,9 @@ def write_reports(out: Path, results: list[dict], input_file: Path, default_imag
         "",
         "## Funnel (R function apps)",
         "",
+        f"Of the {len(r_apps)} R function apps, archived repositories ({archived_apps}) and forks "
+        f"({forked_apps}, not archived) are out of scope.",
+        "",
         "| Stage | Apps | Share |",
         "| --- | ---: | ---: |",
         f"| in scope | {n_apps} | {pct(n_apps)} |",
@@ -374,27 +529,80 @@ def write_reports(out: Path, results: list[dict], input_file: Path, default_imag
         "",
         "## Final status",
         "",
-        "Apps with file settings (USER_FILE/LOCAL_FILE) cannot get their file passed in yet.",
+        "A file for a USER_FILE/LOCAL_FILE setting cannot be passed in: these apps run without",
+        "one (null, as without an upload); only files the repository bundles through",
+        "appspec.json providedAppFiles are in the image.",
         "",
-        "| Status | Apps | of which with file settings |",
-        "| --- | ---: | ---: |",
+        "| Status | Apps | with file settings | with a setting without default |",
+        "| --- | ---: | ---: | ---: |",
     ]
     for status in STATUSES[1:]:
         rows = [r for r in apps if r["status"] == status]
         with_files = sum(1 for r in rows if r.get("file_settings"))
-        lines.append(f"| {status} | {len(rows)} | {with_files} |")
+        without_default = sum(1 for r in rows if r["settings_without_default"] > 0)
+        lines.append(f"| {status} | {len(rows)} | {with_files} | {without_default} |")
+    lines += [
+        "",
+        "## Times",
+        "",
+        "Seconds per stage over the R function apps that reached it (a failed stage counts too).",
+        "",
+        "| Stage | n | Median | P25 | P75 | Max | Total (min) |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        *time_rows(apps),
+        "",
+        "## Failures by cause",
+        "",
+        "The cause follows from the error by the rules in CAUSE_RULES of evaluate_movestore.py.",
+        "",
+        "| Status | Cause | Apps | Repositories |",
+        "| --- | --- | ---: | --- |",
+    ]
+    failed = [r for r in apps if r["status"] != "success"]
+    causes = {(r["status"], r["cause"]): None for r in failed}  # order of CAUSE_RULES below
+    order = {rule.cause: i for i, rule in enumerate(CAUSE_RULES)}
+    for status, cause in sorted(causes, key=lambda k: (STATUSES.index(k[0]), order.get(k[1], len(order)))):
+        repos = [r["repo"] for r in failed if (r["status"], r["cause"]) == (status, cause)]
+        lines.append(f"| {status} | {cause} | {len(repos)} | {', '.join(repos)} |")
     lines += ["", "## Failures", ""]
-    for r in apps:
-        if r["status"] != "success":
-            error_lines = r["error"].splitlines() or [""]
-            r_errors = [line for line in error_lines if is_r_error(line)]
-            first_line = (r_errors or error_lines)[-1][:200]
-            files = f" [file settings: {r['file_settings']}]" if r.get("file_settings") else ""
-            lines.append(f"- **{r['repo']}** ({r['status']}){files}: `{first_line}`")
+    for r in failed:
+        files = f" [file settings: {r['file_settings']}]" if r.get("file_settings") else ""
+        lines.append(f"- **{r['repo']}** ({r['status']}, {r['cause']}){files}: {code(first_error_line(r))}")
 
     summary = "\n".join(lines) + "\n"
     (out / "summary.md").write_text(summary)
     return summary
+
+
+def write_comparison(out: Path, results: dict[str, dict], other_path: Path) -> str:
+    """Every repository whose category, commit, status or R error differs from the other run."""
+    other = load_results(other_path)
+    fields = ("category", "commit_sha", "status")
+    differences, differing = [], set()
+    for repo in sorted(set(results) | set(other), key=str.lower):
+        this, that = results.get(repo), other.get(repo)
+        if this is None or that is None:
+            differences.append(f"| {repo} | only in {'this' if that is None else 'the other'} run | | |")
+            continue
+        rows = [f"| {repo} | {name} | {code(that[name])} | {code(this[name])} |" for name in fields if this[name] != that[name]]
+        if this["status"] == that["status"] != "success" and first_error_line(this) != first_error_line(that):
+            rows.append(f"| {repo} | error | {code(first_error_line(that))} | {code(first_error_line(this))} |")
+        if rows:
+            differences += rows
+            differing.add(repo)
+    in_both = set(results) & set(other)
+    lines = [
+        f"# Comparison with {other_path}",
+        "",
+        f"- repositories: {len(results)} in this run, {len(other)} in the other, {len(in_both)} in both",
+        f"- of those in both, same category, commit, status and R error: {len(in_both - differing)}",
+        "",
+        *(["| Repository | Differs in | Other run | This run |", "| --- | --- | --- | --- |", *differences]
+          if differences else ["No differences."]),
+    ]
+    report = "\n".join(lines) + "\n"
+    (out / f"comparison-{other_path.parent.name}.md").write_text(report)
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -405,10 +613,10 @@ def write_reports(out: Path, results: list[dict], input_file: Path, default_imag
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--input", type=Path, default=here.parent / "input-files" / "input1.rds",
-                        help="test dataset passed as input_rds (default: input-files/input1.rds)")
+    parser.add_argument("--input", type=Path, default=PACKAGER_DIR / "input-files" / "input1.rds",
+                        help="test dataset passed as input_rds (default: automated-packaging/input-files/input1.rds)")
     parser.add_argument("--out", type=Path, default=here / "output",
-                        help="directory for logs and reports (default: evaluation/output)")
+                        help="directory for logs and reports (default: evaluation/movestore/output)")
     parser.add_argument("--only", action="append", metavar="REPO",
                         help="evaluate only this repository (repeatable)")
     parser.add_argument("--resume", action="store_true",
@@ -420,6 +628,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--cwltool", default=shutil.which("cwltool") or "cwltool")
     parser.add_argument("--keep-images", action="store_true",
                         help="keep the per-app images (default: removed after the run)")
+    parser.add_argument("--no-cache", action="store_true",
+                        help="build every app image without Docker's build cache (the base image is still used)")
+    parser.add_argument("--report-only", action="store_true",
+                        help="only rewrite results.csv and summary.md from results.jsonl and environment.json in --out")
+    parser.add_argument("--compare", type=Path, metavar="RESULTS_JSONL",
+                        help="also write comparison-<dir>.md: what differs from this other run")
     parser.add_argument("--github-token", default=os.environ.get("GITHUB_TOKEN"))
     args = parser.parse_args(argv)
     args.input = args.input.resolve()
@@ -429,9 +643,36 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     return args
 
 
+def report(args: argparse.Namespace) -> str:
+    results = load_results(args.out / "results.jsonl")
+    environment = json.loads((args.out / "environment.json").read_text())
+    summary = write_reports(args.out, list(results.values()), environment)
+    if args.compare:
+        summary += "\n" + write_comparison(args.out, results, args.compare)
+    return summary
+
+
+def record_environment(args: argparse.Namespace) -> None:
+    """The environment of the run, written once: a --resume keeps the one of the first start
+    and warns when the environment has changed since."""
+    path = args.out / "environment.json"
+    environment = run_environment(args)
+    if args.resume and path.exists():
+        recorded = json.loads(path.read_text())
+        changed = {k for k in environment if recorded.get(k) != environment[k] and k != "jobs"}
+        if changed:
+            print(f"warning: changed since the run started: {', '.join(sorted(changed))}", file=sys.stderr)
+        return
+    path.write_text(json.dumps(environment, indent=2) + "\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.report_only:
+        print(report(args))
+        return 0
+    record_environment(args)
     session = github_session(args.github_token)
 
     limit = session.get(f"{API}/rate_limit", timeout=30)
@@ -462,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
                 archived=repo["archived"],
                 fork=repo["fork"],
             )
-            if result.category == R_FUNCTION_APP:
+            if in_scope(asdict(result)):
                 result = evaluate_app(result, args)
         except Exception as exc:
             # a failure of the harness or the network says nothing about the app: it is not
@@ -478,10 +719,7 @@ def main(argv: list[str] | None = None) -> int:
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         list(pool.map(evaluate, todo))
 
-    summary = write_reports(
-        args.out, list(load_results(results_path).values()), args.input, args.default_image
-    )
-    print("\n" + summary)
+    print("\n" + report(args))
     return 0
 
 

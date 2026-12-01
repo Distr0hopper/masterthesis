@@ -1,4 +1,4 @@
-"""Repeat run of the case study (NFR2): the exported workflow "Längste Flugstrecke" is run
+"""Repeat run of the case study (RQ4): the exported workflow "Längste Flugstrecke" is run
 on two machines and the runs are compared - same CWL, same component versions, same app
 code, same runtime environment, so the same content.
 
@@ -87,16 +87,17 @@ def export(args: argparse.Namespace) -> None:
 # ---------------------------------------------------------------- run
 
 
-def fill_job(job: str, input_rds: Path) -> str:
+def fill_job(job: str, input_rds: Path, settings: dict[str, str] = SETTINGS) -> str:
     """The generated job file with the input path and SETTINGS filled in - line by line, so the
-    filled file differs from the generated one in exactly these lines."""
+    filled file differs from the generated one in exactly these lines. With the settings set in
+    the builder's configuration panel, settings is empty and only the input path changes."""
     lines = []
     for line in job.splitlines():
         if line.strip() == "path: /path/to/input_rds":
             line = line.replace("/path/to/input_rds", str(input_rds))
         key = line.split(":", 1)[0]
-        if key in SETTINGS:
-            line = f"{key}: {SETTINGS[key]}"
+        if key in settings:
+            line = f"{key}: {settings[key]}"
         lines.append(line)
     return "\n".join(lines) + "\n"
 
@@ -113,7 +114,7 @@ def run(args: argparse.Namespace) -> None:
     main = next(p for p in work.glob("*.cwl") if "class: Workflow" in p.read_text())
     generated = next(work.glob("*-inputs.yaml"))
     input_rds = Path(args.input).resolve()
-    (work / "job.yaml").write_text(fill_job(generated.read_text(), input_rds))
+    (work / "job.yaml").write_text(fill_job(generated.read_text(), input_rds, {} if args.keep_settings else SETTINGS))
 
     # absolute: cwltool runs inside the unpacked archive
     cwltool = str(Path(args.cwltool).resolve()) if "/" in args.cwltool else args.cwltool
@@ -337,6 +338,7 @@ def main() -> None:
     p.add_argument("--cwltool", default=shutil.which("cwltool") or "cwltool")
     p.add_argument("--fresh", action="store_true", help="remove the app images first, so cwltool builds them")
     p.add_argument("--ipv4", action="store_true", help="cwltool over IPv4 only (evaluation/fault-injection/ipv4)")
+    p.add_argument("--keep-settings", action="store_true", help="keep the settings of the job file (set in the builder), fill in only the input path")
     p = sub.add_parser("compare")
     p.add_argument("first")
     p.add_argument("second")

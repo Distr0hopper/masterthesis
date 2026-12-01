@@ -129,7 +129,7 @@ Updating the R environment is a deliberate step, since it can change the behavio
 
 1. set `TEMPLATE_VERSION` to the new release tag of the template; the R and rocker version follow from it
 2. build and push a new tag, e.g. `moveapps-r-base:r4.6.1-1`
-3. run the evaluation (`evaluation/evaluate_movestore.py --default-image <new tag>`) and compare it with the previous run
+3. run the evaluation (`../evaluation/movestore/evaluate_movestore.py --default-image <new tag>`) and compare it with the previous run
 4. bump `DEFAULT_IMAGE` to the printed `<tag>@<digest>`; tools packaged before keep their image
 
 ---
@@ -221,12 +221,13 @@ If the app fails, the SDK writes the R error to `error.log` and fails the step, 
 
 ## Evaluation against all movestore apps
 
-`evaluation/evaluate_movestore.py` runs every repository of [github.com/movestore](https://github.com/orgs/movestore/repositories) through classify → package → build → run (`cwltool` on `input-files/input1.rds`, every setting at its default) and writes `results.jsonl`, `results.csv`, `summary.md` and per-app logs to `evaluation/output/`. Templates, Shiny apps, Python apps and repositories without an app are counted but not packaged.
+`../evaluation/movestore/evaluate_movestore.py` runs every repository of [github.com/movestore](https://github.com/orgs/movestore/repositories) through classify → package → build → run (`cwltool` on `input-files/input1.rds`, every setting at its default) and writes `results.jsonl`, `results.csv`, `summary.md` and per-app logs to `../evaluation/movestore/output/`. Templates, Shiny apps, Python apps and repositories without an app are counted but not packaged. It sits with the other experiments of the thesis but runs with this package's Python. Method, statuses and the procedure of the thesis run: `../evaluation/movestore/README.md`; the thesis run itself: `../evaluation/movestore/results/`.
 
 ```bash
+# from the repo root
 export GITHUB_TOKEN=ghp_...                     # ~5 API calls per app
-python evaluation/evaluate_movestore.py         # full run, several hours
-python evaluation/evaluate_movestore.py --resume --jobs 2   # continue an interrupted run
+automated-packaging/.venv/bin/python evaluation/movestore/evaluate_movestore.py            # full run, about half an hour
+automated-packaging/.venv/bin/python evaluation/movestore/evaluate_movestore.py --resume   # continue an interrupted run
 ```
 
 ---

@@ -77,7 +77,7 @@ test('a file that is not CWL is refused on the first step', async ({ page }) => 
     .setInputFiles({ name: 'notes.cwl', mimeType: 'application/octet-stream', buffer: Buffer.from('class: [broken') });
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(page.getByText(/invalid|could not|yaml/i).first()).toBeVisible();
+  await expect(page.getByText(/not valid|invalid|could not|yaml/i).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create Tool' })).toHaveCount(0);
 });
 

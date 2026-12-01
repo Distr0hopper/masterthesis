@@ -11,6 +11,9 @@ node_modules
 dist
 dist-ssr
 
+# npm run coverage
+coverage
+
 # Playwright (npm run e2e)
 test-results
 playwright-report

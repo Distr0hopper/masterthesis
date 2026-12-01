@@ -1,4 +1,4 @@
-.PHONY: docker-up docker-down docker-infra docker-logs
+.PHONY: docker-up docker-down docker-infra docker-logs coverage
 
 # the whole app (rebuilds changed images): http://localhost:8080, login codes at http://localhost:8025
 docker-up:
@@ -15,3 +15,8 @@ docker-infra:
 # follow the logs of every container, or one: `make docker-logs s=backend`
 docker-logs:
 	docker compose logs -f $(s)
+
+# unit-test coverage of backend (app/) and frontend (src/); start `make docker-infra` first so the DB tests run
+coverage:
+	$(MAKE) -C backend-python coverage
+	cd frontend && npm run coverage

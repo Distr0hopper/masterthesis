@@ -1,4 +1,4 @@
-.PHONY: run migrate install openapi test format format-check
+.PHONY: run migrate install openapi test coverage format format-check
 
 run:
 	uv run uvicorn app.main:app --reload --port 8000
@@ -15,6 +15,10 @@ openapi:
 
 test:
 	uv run pytest
+
+# line coverage of app/ (source set in pyproject.toml); the DB tests need `make docker-infra`, otherwise they are skipped and the number drops
+coverage:
+	uv run pytest --cov --cov-report=term-missing
 
 format:
 	uv run ruff format .

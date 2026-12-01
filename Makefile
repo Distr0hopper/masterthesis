@@ -16,7 +16,8 @@ docker-infra:
 docker-logs:
 	docker compose logs -f $(s)
 
-# unit-test coverage of backend (app/) and frontend (src/); start `make docker-infra` first so the DB tests run
+# unit-test coverage of backend (app/), packager and frontend (src/); start `make docker-infra` first so the DB tests run
 coverage:
 	$(MAKE) -C backend-python coverage
+	cd automated-packaging && uv run --no-project --with-editable ".[service,dev]" pytest --cov --cov-report=term-missing
 	cd frontend && npm run coverage

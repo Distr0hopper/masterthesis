@@ -59,6 +59,13 @@ def test_a_node_without_a_component_and_one_whose_component_is_gone_both_block()
     assert all(p.blocking for p in problems)
 
 
+def test_a_gone_component_is_named_by_the_label_the_builder_stored_on_its_node() -> None:
+    # the builder stores the component's name as the node's label when it is dropped
+    [problem] = component_problems([node("b", "clean-tracks")], {"b": None}, linked={"b"})
+
+    assert problem.message.startswith('"clean-tracks" was deleted')
+
+
 def test_islands_are_a_warning_and_a_single_node_is_none() -> None:
     components = {"a": SOURCE, "b": SINK, "c": SINK}
     assert disconnected_problems([node("a")], [], components) == []

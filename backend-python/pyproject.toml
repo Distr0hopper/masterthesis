@@ -45,6 +45,8 @@ pythonpath = ["."]
 # measured code is app/ only - the test files would inflate the percentage
 [tool.coverage.run]
 source = ["app"]
+# async SQLAlchemy runs on greenlets - without this, lines after an await go uncounted
+concurrency = ["greenlet", "thread"]
 
 [tool.ruff]
 line-length = 120

@@ -163,6 +163,23 @@ async def test_a_deprecated_version_stays_readable_by_everyone(
     assert response.json()["status"] == "deprecated"
 
 
+@pytest.mark.parametrize("kind", ["tool", "workflow"])
+async def test_the_detail_page_shows_the_current_description_in_the_cwl(
+    client: httpx.AsyncClient, sessions: SessionFactory, kind: str
+) -> None:
+    # the stored CWL keeps the doc: it arrived with; the description edited since is the
+    # one a reader sees - for a workflow as much as for a tool
+    owner = user()
+    component = tool("clean", owner) if kind == "tool" else workflow("pipeline", owner)
+    component.cwl_content += "doc: as uploaded\n"
+    component.description = "edited since"
+    await save(sessions, owner, component)
+
+    response = await client.get(f"/components/{component.id}")
+    assert response.status_code == 200
+    assert yaml.safe_load(response.json()["cwlContent"])["doc"] == "edited since"
+
+
 async def test_an_unknown_id_is_404(client: httpx.AsyncClient) -> None:
     assert (await client.get(f"/components/{uuid.uuid4()}")).status_code == 404
     assert (await client.get("/components/not-a-uuid")).status_code == 422

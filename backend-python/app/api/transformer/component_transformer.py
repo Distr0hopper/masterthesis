@@ -159,7 +159,7 @@ class ComponentTransformer:
         else:
             dto = WorkflowDetailDto(
                 **shared,
-                cwl_content=component.cwl_content,
+                cwl_content=inject_description(component.cwl_content, component.description),
                 steps=[WorkflowTransformer.to_step(s, current_user) for s in component.steps],
                 draft_id=component.workflow.draft_id if component.workflow is not None else None,
             )

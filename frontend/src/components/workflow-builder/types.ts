@@ -12,6 +12,7 @@ export type ComponentDragPayload = {
   /** a node runs a tool or - nested - a whole workflow; both expose their ports the same way */
   kind: ComponentKind;
   componentName: string;
+  version: number;
   domains: string[];
   parameters: ParameterDisplayModel[];
 };
@@ -32,6 +33,8 @@ export type ComponentNodeData = {
   /** what the node runs - a tool, or (nested) a workflow. Canvases saved before nesting existed are tools. */
   kind: ComponentKind;
   label: string;
+  /** the version this node runs - absent on nodes saved before it was recorded */
+  version?: number;
   domains: string[];
   /** drives the sidebar ranking and edge validation in lib/portKinds.ts */
   parameters: ParameterDisplayModel[];

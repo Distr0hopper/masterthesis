@@ -95,6 +95,11 @@ export function ComponentNode({ id, data, selected }: NodeProps<ComponentFlowNod
             </Workflow>
           )}
           {data.label}
+          {data.version !== undefined && (
+            <span className="shrink-0 font-normal text-white/70" title={`Version ${data.version}`}>
+              v{data.version}
+            </span>
+          )}
         </span>
         <div className="flex shrink-0 items-center">
           {/* a deleted component has no detail page left to open */}

@@ -50,4 +50,6 @@ python3 evaluation/repeat-run/run_case_study.py compare \
   evaluation/repeat-run/results/run1-laptop evaluation/repeat-run/results/run2-load-generator
 ```
 
+The same archive run with Toil instead of cwltool: `toil/` (script `toil/run_toil.py`, run and comparison in `toil/README.md`).
+
 Prerequisites on each machine: Docker and cwltool (the same version on both, here 3.3.20261106131234). The export needs the running instance with the data set of the stress test (test user `loadtest-0001`).

@@ -29,6 +29,7 @@ export function ComponentPaletteCard({ component }: ComponentPaletteCardProps) {
           componentId: component.id,
           kind: component.kind,
           componentName: component.name,
+          version: component.version,
           domains: component.domains,
           parameters: component.parameters,
         };

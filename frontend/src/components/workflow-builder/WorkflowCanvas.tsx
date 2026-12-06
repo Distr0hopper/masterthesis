@@ -84,6 +84,7 @@ export function WorkflowCanvas({
           componentId: payload.componentId,
           kind: payload.kind,
           label: payload.componentName,
+          version: payload.version,
           domains: payload.domains,
           parameters: payload.parameters,
           // no overrides yet - every config parameter starts on its component default

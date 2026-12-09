@@ -116,7 +116,9 @@ services:
   format-service:
     # SOS File Format Service - format labels and port compatibility. It fetches the
     # ontologies itself, e.g. https://dfg-sos.github.io/ontologies/eo-formats.owl
-    image: ghcr.io/dfg-sos/file-format-service:latest
+    # Pinned to the version of the evaluation (0.4.0, commit 4cd2750); the digest keeps a
+    # rebuild from pulling a moved tag.
+    image: ghcr.io/dfg-sos/file-format-service:0.4.0@sha256:9a0f4f6d8817e8541c403a65680cd8ef7e6dacc352d5ef1d7c8732bcd012f3cb
     platform: linux/amd64 # the only platform the image is published for
     ports:
       - "8001:8000"

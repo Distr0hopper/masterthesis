@@ -6,6 +6,7 @@ import json
 import httpx
 
 from app.infrastructure.format_service.format_service_client import FormatServiceClient, OutageMarker
+from app.infrastructure.timing import ServerTiming, current_timing
 
 EO = "https://dfg-sos.github.io/ontologies/eo-formats.owl"
 GEOTIFF = "https://dfg-sos.github.io/ontologies/eo-formats#GeoTIFF"
@@ -115,3 +116,23 @@ def test_an_error_answer_is_no_outage():
     asyncio.run(client.check_compatibility(GEOTIFF, COG, EO))
     asyncio.run(client.check_compatibility(GEOTIFF, COG, EO))
     assert len(calls) == 2
+
+
+def test_the_calls_and_the_services_own_timing_land_in_the_request_timing():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"compatible": True}, headers={"Server-Timing": "resolve;dur=2.5, check;dur=1"})
+
+    async def two_checks() -> ServerTiming:
+        timing = ServerTiming()
+        token = current_timing.set(timing)
+        try:
+            for _ in range(2):
+                await _client(handler).check_compatibility(GEOTIFF, COG, EO)
+        finally:
+            current_timing.reset(token)
+        return timing
+
+    durations = asyncio.run(two_checks()).durations
+    assert {"ffs", "ffs-client"} <= durations.keys()
+    # a step recorded twice adds up
+    assert durations["ffs-resolve"] == 5.0 and durations["ffs-check"] == 2.0

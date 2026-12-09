@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.exception.handlers import register_exception_handlers
 from app.api.util.endpoints import api_router
+from app.api.util.server_timing import ServerTimingMiddleware
 from app.config import get_settings
 from app.infrastructure.db.migrations import run_migrations
 
@@ -44,6 +45,9 @@ app.add_middleware(
     expose_headers=["Content-Disposition"],
     max_age=3600,
 )
+
+# outermost, so `total` covers CORS and the exception handlers too
+app.add_middleware(ServerTimingMiddleware)
 
 register_exception_handlers(app)
 app.include_router(api_router)

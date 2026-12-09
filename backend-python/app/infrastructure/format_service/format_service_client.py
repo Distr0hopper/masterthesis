@@ -6,6 +6,7 @@ import httpx
 
 from app.config import get_settings
 from app.infrastructure.format_service.requests import CompatibilityRequest, FormatInfoRequest
+from app.infrastructure.timing import current_timing, record
 
 logger = logging.getLogger("app.infrastructure.format_service.format_service_client")
 
@@ -79,15 +80,19 @@ class FormatServiceClient:
         )
 
     async def get_format_label(self, format_identifier: str, schema_url: str) -> str | None:
-        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+        async with self._http() as client:
             return await self._fetch_label(client, format_identifier, schema_url)
 
     async def resolve_labels(self, identifiers: set[str], schema_url: str) -> dict[str, str | None]:
-        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+        async with self._http() as client:
             return {
                 identifier: await self._fetch_label(client, identifier, schema_url)
                 for identifier in sorted(identifiers)
             }
+
+    def _http(self) -> httpx.AsyncClient:
+        with record("ffs-client"):
+            return httpx.AsyncClient(timeout=self.timeout, transport=self.transport)
 
     async def _post(self, client: httpx.AsyncClient, path: str, body: dict) -> dict:
         """POST `body` and return the JSON answer - or raise, without a request at all while
@@ -95,11 +100,13 @@ class FormatServiceClient:
         if self.outage.is_down():
             raise httpx.ConnectError("format service marked down after an earlier failure")
         try:
-            response = await client.post(f"{self.base_url}{path}", json=body)
+            with record("ffs"):
+                response = await client.post(f"{self.base_url}{path}", json=body)
         except httpx.TransportError:
             self.outage.mark_down()
             raise
         self.outage.mark_up()
+        _forward_timing(response)
         response.raise_for_status()
         return response.json()
 
@@ -120,7 +127,7 @@ class FormatServiceClient:
             request = CompatibilityRequest(
                 expected_format=expected_format, actual_format=actual_format, ontology_schema_url=ontology_url
             )
-            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            async with self._http() as client:
                 compatible = (await self._post(client, "/compatibility", request.model_dump())).get("compatible")
         except (httpx.HTTPError, ValueError) as err:
             logger.warning(
@@ -132,3 +139,19 @@ class FormatServiceClient:
             )
             return None
         return compatible if isinstance(compatible, bool) else None
+
+
+def _forward_timing(response: httpx.Response) -> None:
+    """Adds the steps the format service reports in its own Server-Timing header to the
+    current request's timing, prefixed `ffs-` - so one header shows both sides."""
+    if (timing := current_timing.get()) is None:
+        return
+    for entry in response.headers.get("server-timing", "").split(","):
+        name, _, params = entry.strip().partition(";")
+        for param in params.split(";"):
+            key, _, value = param.strip().partition("=")
+            if name and key == "dur":
+                try:
+                    timing.add(f"ffs-{name}", float(value))
+                except ValueError:
+                    pass

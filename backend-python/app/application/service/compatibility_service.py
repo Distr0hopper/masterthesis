@@ -21,6 +21,7 @@ from app.domain.models.user import User
 from app.domain.pagination.pagination import PaginatedList
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
 from app.infrastructure.format_service.format_service_client import FormatServiceClient
+from app.infrastructure.timing import record
 
 #: (actual_format, expected_format, ontology_url) -> answer. Process-wide on purpose: a
 #: format's place in an ontology doesn't change, so an answer is valid for every request.
@@ -62,10 +63,11 @@ class CompatibilityService:
         return CompatibilityService(uow, format_service_client)
 
     async def check_connections(self, connections: list[Connection], current_user: User | None) -> list[PortCheck]:
-        components = await self._visible_components_by_id(
-            [c.source_component_id for c in connections] + [c.target_component_id for c in connections],
-            current_user,
-        )
+        with record("load"):
+            components = await self._visible_components_by_id(
+                [c.source_component_id for c in connections] + [c.target_component_id for c in connections],
+                current_user,
+            )
         return await self.check_port_pairs(
             [
                 connection_ports(

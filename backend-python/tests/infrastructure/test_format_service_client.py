@@ -136,3 +136,22 @@ def test_the_calls_and_the_services_own_timing_land_in_the_request_timing():
     assert {"ffs", "ffs-client"} <= durations.keys()
     # a step recorded twice adds up
     assert durations["ffs-resolve"] == 5.0 and durations["ffs-check"] == 2.0
+
+
+def test_a_shared_http_client_serves_every_call_and_stays_open():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"compatible": True, "label": "GeoTIFF"})
+
+    async def run() -> httpx.AsyncClient:
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = FormatServiceClient("http://format/api/v1", timeout=5, http=http)
+        assert await client.check_compatibility(GEOTIFF, COG, EO) is True
+        assert await client.get_format_label(GEOTIFF, EO) == "GeoTIFF"
+        return http
+
+    http = asyncio.run(run())
+    assert calls == ["/api/v1/compatibility", "/api/v1/format-info"]
+    assert not http.is_closed

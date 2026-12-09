@@ -1,6 +1,7 @@
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 
 import httpx
 
@@ -49,6 +50,33 @@ def _shared_outage() -> OutageMarker:
     return _outage
 
 
+#: one HTTP client per process. Creating one builds an SSL context and loads the CA
+#: certificates even for a plain http:// URL - ~230 ms for the first in a process, ~20 ms
+#: for each after - and a client per call also loses keep-alive. Closed on shutdown
+#: (main.lifespan).
+_http: httpx.AsyncClient | None = None
+
+
+def _shared_http() -> httpx.AsyncClient:
+    global _http
+    if _http is None:
+        with record("ffs-client"):
+            _http = httpx.AsyncClient(
+                timeout=get_settings().format_service_timeout,
+                # below uvicorn's 5 s keep-alive, so the format service never closes a
+                # connection we are about to reuse - that would count as an outage
+                limits=httpx.Limits(keepalive_expiry=2.0),
+            )
+    return _http
+
+
+async def close_shared_http() -> None:
+    global _http
+    if _http is not None:
+        await _http.aclose()
+        _http = None
+
+
 class FormatServiceClient:
     """HTTP client for the SOS File Format Service (sos-file-format-service).
 
@@ -64,6 +92,7 @@ class FormatServiceClient:
         timeout: float,
         transport: httpx.AsyncBaseTransport | None = None,
         outage: OutageMarker | None = None,
+        http: httpx.AsyncClient | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
@@ -71,28 +100,40 @@ class FormatServiceClient:
         self.transport = transport
         # a client of its own never skips a call (cooldown 0); get_client passes the shared one
         self.outage = outage or OutageMarker(cooldown=0)
+        # get_client passes the shared one; without it, each call gets a client of its own
+        self.http = http
 
     @staticmethod
     def get_client() -> "FormatServiceClient":
         settings = get_settings()
         return FormatServiceClient(
-            settings.format_service_url, settings.format_service_timeout, outage=_shared_outage()
+            settings.format_service_url,
+            settings.format_service_timeout,
+            outage=_shared_outage(),
+            http=_shared_http(),
         )
 
     async def get_format_label(self, format_identifier: str, schema_url: str) -> str | None:
-        async with self._http() as client:
+        async with self._session() as client:
             return await self._fetch_label(client, format_identifier, schema_url)
 
     async def resolve_labels(self, identifiers: set[str], schema_url: str) -> dict[str, str | None]:
-        async with self._http() as client:
+        async with self._session() as client:
             return {
                 identifier: await self._fetch_label(client, identifier, schema_url)
                 for identifier in sorted(identifiers)
             }
 
-    def _http(self) -> httpx.AsyncClient:
+    @asynccontextmanager
+    async def _session(self) -> AsyncIterator[httpx.AsyncClient]:
+        """The shared client, left open - or one for this call alone, closed after it."""
+        if self.http is not None:
+            yield self.http
+            return
         with record("ffs-client"):
-            return httpx.AsyncClient(timeout=self.timeout, transport=self.transport)
+            client = httpx.AsyncClient(timeout=self.timeout, transport=self.transport)
+        async with client:
+            yield client
 
     async def _post(self, client: httpx.AsyncClient, path: str, body: dict) -> dict:
         """POST `body` and return the JSON answer - or raise, without a request at all while
@@ -127,7 +168,7 @@ class FormatServiceClient:
             request = CompatibilityRequest(
                 expected_format=expected_format, actual_format=actual_format, ontology_schema_url=ontology_url
             )
-            async with self._http() as client:
+            async with self._session() as client:
                 compatible = (await self._post(client, "/compatibility", request.model_dump())).get("compatible")
         except (httpx.HTTPError, ValueError) as err:
             logger.warning(

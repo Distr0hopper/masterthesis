@@ -9,7 +9,7 @@ import pytest
 from app.application.exception.otp_exceptions import OtpRequestRateLimitedError
 from app.application.service.login_code_retention_service import LoginCodeRetentionService
 from app.application.service.otp_service import OtpService
-from app.domain.exception.login_code_exceptions import InvalidOtpCodeError
+from app.domain.exception.login_code_exceptions import InvalidOtpCodeError, OtpCodeExpiredError
 from app.domain.models.login_code import LoginCode
 from app.domain.models.user import User
 from app.infrastructure.security.security import hash_secret
@@ -87,6 +87,18 @@ def test_a_wrong_code_commits_the_attempt_before_failing() -> None:
 
     assert code.attempts == 1
     assert (uow.commits, uow.rollbacks) == (1, 0)
+
+
+def test_an_expired_code_no_longer_logs_in() -> None:
+    # ten minutes valid, created eleven ago - right code, too late
+    code = login_code("123456", age=timedelta(minutes=11))
+    service, uow, _ = service_with(code)
+
+    with pytest.raises(OtpCodeExpiredError):
+        asyncio.run(service.verify_code(EMAIL, "123456"))
+
+    assert code.attempts == 0
+    assert uow.commits == 0
 
 
 def test_a_new_code_replaces_the_earlier_ones() -> None:

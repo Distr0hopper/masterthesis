@@ -6,12 +6,12 @@ FastAPI REST API for storing and managing CWL-based workflow components. Layered
 
 ```
 app/
-  domain/         models/ (SQLModel entities), repository/ (DB CRUD), exception/ (domain-invariant errors),
+  domain/         models/ (SQLModel entities), repository/ (repository ports, Protocols), exception/ (domain-invariant errors),
                   composite/ (pure tree operations over the Component composite), compatibility/ (port rules)
   application/    service/ (use-case orchestration), exception/ (use-case-level errors)
   api/            dto/, transformer/ (domain <-> dto), routers/, permission/ (authorization checks),
                   exception/ (HTTP handlers), util/ (endpoints.py aggregates all routers)
-  infrastructure/ db/ (session, migrations), security/ (JWT, OTP-code hashing),
+  infrastructure/ db/ (session, migrations, SqlUnitOfWork), repository/ (Sql*Repository adapters), security/ (JWT, OTP-code hashing),
                   email/ (EmailSender abstraction: SMTP for local dev, Resend for production),
                   cwl/ (CWL parsing), packaging/ (HTTP client for the packaging service)
   config.py, main.py

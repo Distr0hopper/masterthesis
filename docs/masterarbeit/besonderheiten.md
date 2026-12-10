@@ -23,7 +23,7 @@ Empfohlene Gewichtung: Die mit ★ markierten Punkte sind die stärksten Kandida
   - `find_by_id_fresh` mit `populate_existing`: Nach einem Schreibvorgang würde ein Treffer in der Identity Map Beziehungen ungeladen lassen, die nur über den Fremdschlüssel gesetzt wurden.
   - `eager_defaults`: Vom Server erzeugte Zeitstempel kommen per `RETURNING` zurück, statt nachgeladen werden zu müssen.
 - **Alternativen:** Rekursive CTE (eine Abfrage, aber Abbildung zurück auf ORM-Objekte aufwändig) oder synchrone Session (verschenkt das Async-Modell von FastAPI).
-- **Code:** `backend-python/app/domain/repository/components_repository.py` (`load_tree`, `find_ancestors`, `_ONE_LEVEL`, `find_by_id_fresh`)
+- **Code:** `backend-python/app/infrastructure/repository/components_repository.py` (`load_tree`, `find_ancestors`, `_ONE_LEVEL`, `find_by_id_fresh`)
 
 ### 1.3 ★ Der Name als Schlüssel der Lineage, Versionen über die ID gebunden
 

@@ -7,8 +7,9 @@ import pytest
 from app.domain.models.component import ComponentKind, ComponentStatus
 from app.domain.models.favorite import Favorite
 from app.domain.pagination.pagination import PaginatedList
-from app.domain.repository.components_repository import ComponentListFilter, ComponentsRepository
+from app.domain.repository.components_repository import ComponentListFilter
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
+from app.infrastructure.repository.components_repository import SqlComponentsRepository
 from tests.db_factories import SessionFactory, save, tool, user, workflow
 
 pytestmark = pytest.mark.anyio
@@ -21,7 +22,7 @@ async def page(
     sessions: SessionFactory, filter: ComponentListFilter, pagination: PaginatedList = PAGE
 ) -> tuple[list[tuple[str, int]], int]:
     async with sessions() as session:
-        items, total = await ComponentsRepository(session).find_paginated(filter, pagination)
+        items, total = await SqlComponentsRepository(session).find_paginated(filter, pagination)
         return [(c.name, c.version) for c in items], total
 
 
@@ -129,7 +130,7 @@ async def test_the_whole_tree_loads_without_lazy_loads(sessions: SessionFactory)
     await save(sessions, owner, leaf, inner, middle, outer)
 
     async with sessions() as session:
-        repository = ComponentsRepository(session)
+        repository = SqlComponentsRepository(session)
         root = await repository.find_by_id(outer.id)
         assert root is not None
         await repository.load_tree(root)
@@ -151,7 +152,7 @@ async def test_ancestors_are_every_workflow_above_at_any_depth_each_once(session
     await save(sessions, owner, leaf, other_version, inner, outer, unrelated)
 
     async with sessions() as session:
-        ancestors = await ComponentsRepository(session).find_ancestors(leaf.id)
+        ancestors = await SqlComponentsRepository(session).find_ancestors(leaf.id)
     assert sorted(c.name for c in ancestors) == ["inner", "outer"]
 
 
@@ -164,7 +165,7 @@ async def test_a_version_knows_the_newest_published_one_above_it(sessions: Sessi
     await save(sessions, owner, v1, v2, v3, v4)
 
     async with sessions() as session:
-        repository = ComponentsRepository(session)
+        repository = SqlComponentsRepository(session)
         superseded = {c.version: c.superseded_by for c in await repository.find_versions_by_name("t")}
     assert superseded == {1: (v3.id, 3), 2: (v3.id, 3), 3: None, 4: None}
 
@@ -181,7 +182,7 @@ async def test_renaming_a_lineage_renames_every_version_and_its_favorites(sessio
             await uow.commit()
 
     async with sessions() as session:
-        repository = ComponentsRepository(session)
+        repository = SqlComponentsRepository(session)
         assert [c.version for c in await repository.find_versions_by_name("new")] == [1, 2]
         assert await repository.find_versions_by_name("old") == []
         assert (await page(sessions, ComponentListFilter(favorited_by=owner.id)))[0] == [("new", 2)]
@@ -202,7 +203,7 @@ async def test_names_with_a_status_are_found_per_lineage(sessions: SessionFactor
 
     async with sessions() as session:
         names = ["public-v1", "deprecated", "drafts-only", "unknown"]
-        found = await ComponentsRepository(session).find_names_with_status(names, PUBLIC_STATUSES)
+        found = await SqlComponentsRepository(session).find_names_with_status(names, PUBLIC_STATUSES)
     assert found == {"public-v1", "deprecated"}
 
 
@@ -218,7 +219,7 @@ async def test_stats_count_lineages_and_contributors_of_listed_components(sessio
     )
 
     async with sessions() as session:
-        repository = ComponentsRepository(session)
+        repository = SqlComponentsRepository(session)
         assert await repository.count_distinct_names(PUBLISHED) == 1
         assert await repository.count_distinct_names() == 2
         assert await repository.count_distinct_contributors(PUBLISHED) == 1

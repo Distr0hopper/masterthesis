@@ -4,13 +4,13 @@ from typing import Annotated, Self
 from fastapi import Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.domain.repository.components_repository import ComponentsRepository
-from app.domain.repository.favorites_repository import FavoritesRepository
-from app.domain.repository.login_codes_repository import LoginCodesRepository
-from app.domain.repository.users_repository import UsersRepository
-from app.domain.repository.workflow_draft_repository import WorkflowDraftRepository
-from app.domain.repository.workflows_repository import WorkflowsRepository
 from app.infrastructure.db.session import UOW_ACTIVE, UOW_WRITTEN, get_db
+from app.infrastructure.repository.components_repository import SqlComponentsRepository
+from app.infrastructure.repository.favorites_repository import SqlFavoritesRepository
+from app.infrastructure.repository.login_codes_repository import SqlLoginCodesRepository
+from app.infrastructure.repository.users_repository import SqlUsersRepository
+from app.infrastructure.repository.workflow_draft_repository import SqlWorkflowDraftRepository
+from app.infrastructure.repository.workflows_repository import SqlWorkflowsRepository
 
 
 class SqlUnitOfWork:
@@ -18,12 +18,12 @@ class SqlUnitOfWork:
 
     def __init__(self, session: AsyncSession):
         self.session = session
-        self.components = ComponentsRepository(session)
-        self.workflows = WorkflowsRepository(session)
-        self.favorites = FavoritesRepository(session)
-        self.drafts = WorkflowDraftRepository(session)
-        self.users = UsersRepository(session)
-        self.login_codes = LoginCodesRepository(session)
+        self.components = SqlComponentsRepository(session)
+        self.workflows = SqlWorkflowsRepository(session)
+        self.favorites = SqlFavoritesRepository(session)
+        self.drafts = SqlWorkflowDraftRepository(session)
+        self.users = SqlUsersRepository(session)
+        self.login_codes = SqlLoginCodesRepository(session)
 
     @staticmethod
     def get_unit_of_work(session: Annotated[AsyncSession, Depends(get_db)]) -> "SqlUnitOfWork":

@@ -603,8 +603,10 @@ app/
 │   └── purge_login_codes.py                      ← Einstiegspunkt, gestartet vom Scheduler
 ├── application/service/
 │   └── login_code_retention_service.py           ← der Use Case: purge_expired()
-└── domain/repository/
-    └── login_codes_repository.py                 ← delete_expired(now)
+├── domain/repository/
+│   └── login_codes_repository.py                 ← Port: delete_expired(now)
+└── infrastructure/repository/
+    └── login_codes_repository.py                 ← SQL-Adapter: SqlLoginCodesRepository
 ```
 
 Ein Job ist in der Schichtenarchitektur ein weiterer **Einstiegspunkt**, wie ein Router. Ein Router übersetzt eine HTTP-Anfrage in einen Aufruf eines Application Service, der Job übersetzt einen Zeitpunkt in einen solchen Aufruf. Die Logik liegt im Service und im Repository und wird dort getestet (`tests/application/test_otp.py`). Der Job selbst enthält keine.

@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.domain.models.component import ComponentStatus
 from app.domain.models.component_file import ComponentFile
 from app.domain.models.parameter import ParameterDirection
-from app.domain.repository.components_repository import ComponentsRepository
+from app.infrastructure.repository.components_repository import SqlComponentsRepository
 from tests.conftest import SessionFactory
 from tests.db_factories import bearer, port, save, tool, user, workflow
 
@@ -28,7 +28,7 @@ async def names(response: httpx.Response) -> list[str]:
 
 async def status_of(sessions: SessionFactory, component_id: uuid.UUID) -> str | None:
     async with sessions() as session:
-        component = await ComponentsRepository(session).find_by_id(component_id)
+        component = await SqlComponentsRepository(session).find_by_id(component_id)
         return component.status if component is not None else None
 
 

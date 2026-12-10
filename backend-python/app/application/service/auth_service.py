@@ -12,6 +12,7 @@ from app.domain.models.user import User
 from app.application.unit_of_work import UnitOfWork
 from app.domain.repository.users_repository import UsersRepository
 from app.infrastructure.db.unit_of_work import SqlUnitOfWork
+from app.infrastructure.timing import record
 
 settings = get_settings()
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -54,8 +55,9 @@ class AuthService:
 
     async def get_user_from_token(self, token: str) -> User:
         try:
-            payload = decode_access_token(token)
-            user = await self.users_repository.find_by_id(uuid.UUID(payload["sub"]))
+            with record("auth"):
+                payload = decode_access_token(token)
+                user = await self.users_repository.find_by_id(uuid.UUID(payload["sub"]))
         except (pyjwt.PyJWTError, ValueError, KeyError):
             raise InvalidTokenError()
 

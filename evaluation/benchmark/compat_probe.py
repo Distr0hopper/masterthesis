@@ -3,7 +3,8 @@ backend has to ask the format service: write-shapefile-lines.lines_gpkg (eo:GeoP
 max-line-length.lines (eo:Vector), the second edge of the case study.
 
 Sends the checks one after another, without background load, and writes one JSON line per
-check (milliseconds, HTTP status, the verdict and its reason) to stdout.
+check (milliseconds, HTTP status, the verdict and its reason, and the backend's Server-Timing
+header: `load`, `ffs-client`, `ffs`, `total`) to stdout.
 Standard library only:  python3 evaluation/benchmark/compat_probe.py --api URL --count 10
 """
 
@@ -43,9 +44,10 @@ def main() -> None:
         with urllib.request.urlopen(request, timeout=120) as response:
             result = json.loads(response.read())["results"][0]
             status = response.status
+            timing = response.headers.get("Server-Timing")
         ms = (time.perf_counter() - started) * 1000
         print(json.dumps({"case": args.case, "i": i, "ms": round(ms, 1), "http": status,
-                          "verdict": result["status"], "reason": result.get("reason")}), flush=True)
+                          "verdict": result["status"], "reason": result.get("reason"), "timing": timing}), flush=True)
 
 
 if __name__ == "__main__":

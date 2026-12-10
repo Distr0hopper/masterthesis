@@ -52,8 +52,8 @@ def _shared_outage() -> OutageMarker:
 
 #: one HTTP client per process. Creating one builds an SSL context and loads the CA
 #: certificates even for a plain http:// URL - ~230 ms for the first in a process, ~20 ms
-#: for each after - and a client per call also loses keep-alive. Closed on shutdown
-#: (main.lifespan).
+#: for each after - and a client per call also loses keep-alive. Opened when a worker
+#: starts, so no request pays for it, and closed on shutdown (main.lifespan).
 _http: httpx.AsyncClient | None = None
 
 
@@ -68,6 +68,10 @@ def _shared_http() -> httpx.AsyncClient:
                 limits=httpx.Limits(keepalive_expiry=2.0),
             )
     return _http
+
+
+def open_shared_http() -> None:
+    _shared_http()
 
 
 async def close_shared_http() -> None:

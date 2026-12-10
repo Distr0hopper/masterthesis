@@ -10,7 +10,7 @@ from app.api.util.endpoints import api_router
 from app.api.util.server_timing import ServerTimingMiddleware
 from app.config import get_settings
 from app.infrastructure.db.migrations import run_migrations
-from app.infrastructure.format_service.format_service_client import close_shared_http
+from app.infrastructure.format_service.format_service_client import close_shared_http, open_shared_http
 
 logging.basicConfig(level=logging.INFO)
 # alembic.ini sets the root logger to WARNING; give our own logger namespace an
@@ -24,6 +24,7 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     await run_migrations()
+    open_shared_http()
     logger.info(f"Swagger UI available at http://localhost:{settings.port}/docs")
     yield
     await close_shared_http()

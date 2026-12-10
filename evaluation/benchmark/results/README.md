@@ -4,6 +4,8 @@
 
 How the test runs and how to repeat it is in `evaluation/benchmark/README.md`, the decisions are in the changelog of the thesis. This README only describes the archive.
 
+`latency-2026-12-10.zip` holds two later E2 runs with the backend's `Server-Timing` header, which explain the latency of the compatibility check (`../ffs-latency.md`). They do not replace the E2 result of the thesis. Its own README describes it.
+
 ## Setup of the measurement
 
 | | |

@@ -37,7 +37,8 @@ Load and control run on `load-generator`. It drives `registry-server` over ssh (
 | `compat_probe.py` | `load-generator` | single compatibility checks of the case study edge with formats, one JSON line per check |
 | `run_special_case.sh` | `load-generator` | **E2**: sets up cases A–E on `registry-server` and measures each with `compat_probe.py` |
 | `analyze_series.py` | local | analyses E1 from the raw data: `summary.csv` (percentiles, throughput, mean response time, error rate, NFR3 verdict in the column `nfr5`, named after the old numbering) and `resources.csv` (CPU) |
-| `analyze_special.py` | local | analyses E2: `compat-cases.csv` |
+| `analyze_special.py` | local | analyses E2: `compat-cases.csv`, with `--steps` also `compat-steps.csv` (the backend's `Server-Timing` steps per case) |
+| `profile_first_request.py` | `registry-server`, in the backend container | cProfile of the first `/compatibility` request of a fresh backend process (cold worker, as in E2 case B) |
 
 Apart from `locustfile.py`, the Python scripts need only the standard library. Results go to `output/` (in `.gitignore`), archived results to `results/`.
 

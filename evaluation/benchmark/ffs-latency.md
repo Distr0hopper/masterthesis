@@ -14,23 +14,23 @@ FFS 0.4.0 sets `Server-Timing` only on `/validate/*`, not on `/format-info` or `
 
 ## Results
 
-E2 on `registry-server` (8 workers, dataset `dataset-2026-11-19.dump`). Medians in ms. "Rest" is `total` minus the steps that were measured. The runs are in `output/special-20261210-0753` (before) and `output/special-20261210-0807` (after) on `load-generator`.
+E2 on `registry-server` (8 workers, dataset `dataset-2026-11-19.dump`). Medians in ms. "Rest" is `total` minus the measured steps, per check, then the median. Raw data, `compat-cases.csv`, `compat-steps.csv` and the profile are in `results/latency-2026-12-10.zip` (see the README in it).
 
 | Case | End to end | `auth` | `load` | `ffs-client` | `ffs` | Rest |
 | --- | --- | --- | --- | --- | --- | --- |
-| A: FFS and backend cold | 773 → 606 | – → 70 | 33 → 33 | 160 → – | 256 → 246 | |
-| **B: backend fresh, cache empty** | **519 → 383** | – → 89 | 40 → 32 | **193 → –** | 9 → 10 | ~260 → ~220 |
-| C: cache warm | 29 → 29 | – → 3 | 17 → 18 | | | |
-| D: FFS stopped | 55 → 25 | – → 2 | 18 → 16 | 24 → – | | |
-| E: FFS hangs | 64 → 31 | – → 3 | 21 → 19 | 25 → – | | |
+| A: FFS and backend cold | 773 → 606 | – → 70 | 33 → 33 | 160 → – | 256 → 246 | 278 → 237 |
+| **B: backend fresh, cache empty** | **519 → 383** | – → 89 | 40 → 32 | **193 → –** | 9 → 10 | 280 → 233 |
+| C: cache warm | 29 → 29 | – → 3 | 17 → 18 | | | 6 → 4 |
+| D: FFS stopped | 55 → 25 | – → 2 | 18 → 16 | 24 → – | | 8 → 3 |
+| E: FFS hangs | 64 → 31 | – → 3 | 21 → 19 | 25 → – | | 12 → 4 |
 
-`auth` was measured only from `186b25d` on, so in the before run it is part of the rest. A cProfile of the first `/compatibility` request in a fresh backend process breaks down the remaining time in case B:
+`auth` was measured only from `186b25d` on, so in the before run it is part of the rest. `ffs-client` and `ffs` in C and D occur only in the few checks that reached a worker with an empty cache. A cProfile of the first `/compatibility` request in a fresh backend process (`profile_first_request.py`) breaks down the remaining time in case B:
 
-- ~135 ms: FastAPI 0.141 builds the state of the routes only when it routes the first request (`_populate_api_route_state`, `get_dependant`, pydantic `TypeAdapter`).
+- ~140 ms: FastAPI 0.141 builds the state of the routes only when it routes the first request (`_populate_api_route_state`, `get_dependant`, pydantic `TypeAdapter`).
 - ~75 ms: pydantic builds the models for validation and serialisation the first time they are used.
 - ~90 ms in `auth`: the worker opens its first DB connection.
 
-The second request in the same process takes ~45 ms in total.
+The first request took 338 ms (`total`), the second and third in the same process ~42 ms.
 
 ## Explanation
 

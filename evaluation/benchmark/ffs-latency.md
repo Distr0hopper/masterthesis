@@ -1,6 +1,6 @@
 # Why the compatibility check took ~500 ms
 
-E2 case B (format service warm, backend just restarted, cache empty) took a median of ~500 ms end to end, while the File Format Service (FFS) answers in ~40 ms on its own (Lorenz's measurement). This note records where the time went. The E2 results of the thesis were not rerun for it.
+xE2 case B (format service warm, backend just restarted, cache empty) took a median of ~500 ms end to end, while the File Format Service (FFS) answers in ~40 ms on its own (Lorenz's measurement). This note records where the time went. The fix is merged into `main`, so the run after it (`special-20261210-0807`) is the E2 result of the thesis and replaces the run of 2026-11-20.
 
 ## What changed (branch `fix/format-service-latency`)
 
@@ -14,17 +14,51 @@ FFS 0.4.0 sets `Server-Timing` only on `/validate/*`, not on `/format-info` or `
 
 ## Results
 
-E2 on `registry-server` (8 workers, dataset `dataset-2026-11-19.dump`). Medians in ms. "Rest" is `total` minus the measured steps, per check, then the median. Raw data, `compat-cases.csv`, `compat-steps.csv` and the profile are in `results/latency-2026-12-10.zip` (see the README in it).
+E2 on `registry-server` (8 workers, dataset `dataset-2026-11-19.dump`), one run before and one after the fix. Raw data, `compat-cases.csv`, `compat-steps.csv` and the profile are in `results/latency-2026-12-10.zip` (see the README in it).
 
-| Case | End to end | `auth` | `load` | `ffs-client` | `ffs` | Rest |
-| --- | --- | --- | --- | --- | --- | --- |
-| A: FFS and backend cold | 773 → 606 | – → 70 | 33 → 33 | 160 → – | 256 → 246 | 278 → 237 |
-| **B: backend fresh, cache empty** | **519 → 383** | – → 89 | 40 → 32 | **193 → –** | 9 → 10 | 280 → 233 |
-| C: cache warm | 29 → 29 | – → 3 | 17 → 18 | | | 6 → 4 |
-| D: FFS stopped | 55 → 25 | – → 2 | 18 → 16 | 24 → – | | 8 → 3 |
-| E: FFS hangs | 64 → 31 | – → 3 | 21 → 19 | 25 → – | | 12 → 4 |
+How to read the tables:
 
-`auth` was measured only from `186b25d` on, so in the before run it is part of the rest. `ffs-client` and `ffs` in C and D occur only in the few checks that reached a worker with an empty cache. A cProfile of the first `/compatibility` request in a fresh backend process (`profile_first_request.py`) breaks down the remaining time in case B:
+- All values are medians in ms. *End to end* is measured by `compat_probe.py` on `load-generator`, the other columns come from the backend's `Server-Timing` header.
+- *Rest* is `total` minus the measured steps, per check, then the median. It is the time no step covers. Medians do not add up exactly.
+- **–** means the step does not occur in that run. **n/m** means it was not measured in that run yet.
+- *(k/N)* after a value: the step occurred in only k of the N checks, and the median is over those k. In C, D and E the backend asks the format service only on the few checks that reach a worker with an empty cache.
+
+**Before the fix** (`special-20261210-0753`, code `693a7e4`): a new httpx client per format service call
+
+| Case | End to end | `total` | `auth` | `load` | `ffs-client` | `ffs` | Rest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: FFS and backend cold | 773 | 739 | n/m | 33 | 160 | 256 | 278 |
+| B: backend freshly started | 519 | 501 | n/m | 40 | **193** | 9 | 280 |
+| C: cache warm | 29 | 24 | n/m | 17 | 133 (6/100) | 9 (6/100) | 6 |
+| D: FFS stopped | 55 | 50 | n/m | 18 | 24 | 7 (4/30) | 8 |
+| E: FFS hangs | 64 | 58 | n/m | 21 | 25 | 2006 (4/10) | 12 |
+
+`auth` was not measured yet, so its time is part of *Rest* here. `ffs-client` occurs in every check of D and E: the client was created before the backend saw that the format service was marked down.
+
+**After the fix** (`special-20261210-0807`, code `186b25d`): one httpx client per worker, created when the worker starts
+
+| Case | End to end | `total` | `auth` | `load` | `ffs-client` | `ffs` | Rest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: FFS and backend cold | 606 | 581 | 70 | 33 | – | 246 | 237 |
+| B: backend freshly started | 383 | 352 | 89 | 32 | – | 10 | 233 |
+| C: cache warm | 29 | 24 | 3 | 18 | – | 11 (5/100) | 4 |
+| D: FFS stopped | 25 | 20 | 2 | 16 | – | 6 (5/30) | 3 |
+| E: FFS hangs | 31 | 26 | 3 | 19 | – | 2009 (1/10) | 4 |
+
+`ffs-client` no longer occurs because no request creates a client any more. That is the fix.
+
+**Case B in detail.** B restarts the backend and then sends a single check. That check is the first request of a fresh worker (*cold worker*), and the restart has emptied the worker's cache (*empty cache*). The empty cache costs only the call to the format service. Everything else would be paid by any first request of a worker:
+
+| Part of B after the fix | ms | Cause |
+| --- | --- | --- |
+| `ffs` | 10 | empty cache: asking the format service |
+| `auth` | 89 | cold worker: first DB connection of the process |
+| Rest | 233 | cold worker: FastAPI and pydantic build their state on first use (profile below) |
+| `load` | 32 | loading the two components, also in a warm worker (C: 18) |
+
+The run of 2026-11-20 (`special-20261120-1127`, B: 507 ms) used the same procedure. It had no `Server-Timing`, so the time could not be split, and it looked as if it were caused by the empty cache.
+
+A cProfile of the first `/compatibility` request in a fresh backend process (`profile_first_request.py`) breaks down the remaining time in case B:
 
 - ~140 ms: FastAPI 0.141 builds the state of the routes only when it routes the first request (`_populate_api_route_state`, `get_dependant`, pydantic `TypeAdapter`).
 - ~75 ms: pydantic builds the models for validation and serialisation the first time they are used.

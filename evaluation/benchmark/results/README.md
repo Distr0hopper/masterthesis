@@ -4,7 +4,7 @@
 
 How the test runs and how to repeat it is in `evaluation/benchmark/README.md`, the decisions are in the changelog of the thesis. This README only describes the archive.
 
-`latency-2026-12-10.zip` holds two later E2 runs with the backend's `Server-Timing` header, which explain the latency of the compatibility check (`../ffs-latency.md`). They do not replace the E2 result of the thesis. Its own README describes it.
+`latency-2026-12-10.zip` holds two later E2 runs with the backend's `Server-Timing` header, which explain the latency of the compatibility check (`../ffs-latency.md`). The fix measured there is merged into `main`, so **its run `special-20261210-0807` is the result of E2** and replaces `special-20261120-1127` of this archive. The E1 load series stays the result of E1. Its own README describes the archive.
 
 ## Setup of the measurement
 
@@ -23,7 +23,7 @@ stresstest-2026-11-20/
   series-8workers-nginx-20261121-u450/    E1: repeat measurement with 450 users, discarded
   special-20261120-0912/                  E2: compatibility check, 1 worker, before the fix
   special-20261120-1005/                  E2: compatibility check, 1 worker, after the fix (pilot)
-  special-20261120-1127/                  E2: compatibility check, 8 workers, used in the thesis
+  special-20261120-1127/                  E2: compatibility check, 8 workers, before the client fix
   pilot-smoke-20261120/                   pilot: 10 users, 1 worker, directly against uvicorn
   pilot-check-1worker-u50-20261120/       pilot: 50 users, 1 worker, directly against uvicorn
   pilot-check-8workers-u250-20261120/     pilot: 250 users, 8 workers, directly against uvicorn
@@ -38,7 +38,7 @@ stresstest-2026-11-20/
 | --- | --- | --- |
 | `series-8workers-nginx-20261120` | `fe6a5c8` | **Result of E1**: figures `fig:stress-response-times` and `fig:stress-throughput` |
 | `series-8workers-nginx-20261121-u450` | `fe6a5c8` | discarded, because the VM ran slower the next day. Kept only as evidence for variation between days (threats to validity) |
-| `special-20261120-1127` | `000068c` | **Result of E2**: table `tab:compat-cases` |
+| `special-20261120-1127` | `000068c` | E2 before the client fix (`ffs-latency.md`). Was the result of E2 until 2026-12-10, replaced by `latency-2026-12-10/special-20261210-0807` |
 | `special-20261120-0912` | `13aa02c` | before the fix of the Format Service timeout. Case E (hanging service) took 30 s per check and is in `E2.jsonl`. `E.jsonl` comes from `docker compose pause` and does not measure a hang |
 | `special-20261120-1005`, `pilot-*` | `c0a192c`, `36c1471`, `000068c` | pilot runs to check the setup, no results in the thesis |
 

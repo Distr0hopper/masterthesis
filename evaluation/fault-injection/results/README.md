@@ -1,6 +1,6 @@
 # Results of the fault injection
 
-`fault-injection-2026-11-24.zip` holds the final run whose result goes into the thesis. The summary per case is in the column "Final run result" of `../CASES.md`.
+`fault-injection-2026-11-24.zip` holds the final run whose result goes into the thesis. `fault-injection-2026-12-11-p4b.zip` holds case P4b, added after the final run, and the rerun of the group Port after its fix (see below). The summary per case is in the column "Final run result" of `../CASES.md`.
 
 | Folder in the archive | Contents |
 | --- | --- |
@@ -21,3 +21,15 @@
 ## Before the final run
 
 Pilot runs found three faults that were fixed before the final run: the job file wrote no `format` (`9a7417c`), exported workflow inputs lost `secondaryFiles` (`50b3b21`), the backend image had no Node.js (`9a7417c`).
+
+## After the final run: P4b (2026-12-11)
+
+While writing the Background of the thesis, reading `cwl_utils/file_formats.py` (`check_format`) showed that cwltool rejects a file without a format at an input that declares one. P4 had tested a missing format only on the input side, so case P4b (Produce Any → Consume Raster) was added, with its expectation fixed before it ran. It revealed a fault, which was fixed the same day on branch `fix/missing-output-format`.
+
+| Folder in `fault-injection-2026-12-11-p4b.zip` | Contents |
+| --- | --- |
+| `p4b-before-fix/` | P4b alone (`inject.py --case P4b`), before the fix: *unverified*, export 200, the exported and the reference workflow fail when they run |
+| `port-after-fix/` | the whole group Port (`inject.py --group port`, without P6) after the fix: P4b *incompatible*, export/sync 400, all other cases as in the final run |
+
+Both runs used the running local instance with the data set of the final run plus the test component `produce-any` (`seed_components.py --only produce-any`), and cwltool 3.3.20261106131234.
+

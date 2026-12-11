@@ -12,6 +12,7 @@ EDGES = {
     "P2": edge_case("produce-geotiff", "geotiff", "consume-shapefile", "shapefile"),
     "P3": edge_case("produce-vector", "vector", "consume-geopackage", "geopackage"),
     "P4": edge_case("produce-geojson", "geojson", "consume-any", "data"),
+    "P4b": edge_case("produce-any", "data", "consume-raster", "raster"),
     "P5": edge_case("produce-geojson", "geojson", "consume-bam", "alignments"),
     "P0a": edge_case("produce-geojson", "geojson", "consume-geojson", "geojson"),
     "P0b": edge_case("produce-cog", "cog", "consume-raster", "raster"),

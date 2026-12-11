@@ -19,7 +19,6 @@ class ConnectionStatus(StrEnum):
 class UnverifiedReason(StrEnum):
     MISSING_FORMATS = "missing-formats"
     MISSING_INPUT_FORMAT = "missing-input-format"
-    MISSING_OUTPUT_FORMAT = "missing-output-format"
     UNKNOWN_ONTOLOGY = "unknown-ontology"
     DIFFERENT_ONTOLOGY = "different-ontology"
     NOT_CHECKED = "not-checked"
@@ -29,9 +28,6 @@ UNVERIFIED_MESSAGES: dict[UnverifiedReason, str] = {
     UnverifiedReason.MISSING_FORMATS: "Neither port declares a format, so they may or may not fit.",
     UnverifiedReason.MISSING_INPUT_FORMAT: (
         "The input declares no format, so it cannot be checked against the output's format."
-    ),
-    UnverifiedReason.MISSING_OUTPUT_FORMAT: (
-        "The output declares no format, so it cannot be checked against the input's format."
     ),
     UnverifiedReason.UNKNOWN_ONTOLOGY: "A format is not from a known ontology ($schemas), so it cannot be checked.",
     UnverifiedReason.DIFFERENT_ONTOLOGY: (
@@ -102,21 +98,27 @@ def check_ports(source: Port, target: Port, lookup: FormatLookup = no_lookup) ->
     """Whether one concrete output port may feed one concrete input port, in order:
 
     1. the cwlTypes must be the same (File -> File, File[] -> File[]) - otherwise incompatible
-    2. a port without a format can't be checked - unverified. Not "compatible": an untyped
+    2. an output without a format can't feed an input that declares one - incompatible. The
+       runner gives the file only the formats its producer declares, and cwltool rejects a
+       file without a format at such an input in every run (cwl_utils check_format)
+    3. an input without a format can't be checked - unverified. Not "compatible": an untyped
        File input (e.g. one expecting .rds, which no ontology covers) does not accept anything
-    3. a format outside any known ontology (no $schemas), or formats from two different
+    4. a format outside any known ontology (no $schemas), or formats from two different
        ontologies, can't be compared - unverified
-    4. identical formats - compatible
-    5. otherwise the format service decides (via `lookup`) - unverified until it has
+    5. identical formats - compatible
+    6. otherwise the format service decides (via `lookup`) - unverified until it has
     """
     if not structurally_compatible(source, target):
         return PortCheck.incompatible(f"Incompatible types - {source.cwl_type} cannot feed {target.cwl_type}")
+    if target.format and not source.format:
+        return PortCheck.incompatible(
+            f"Missing format - the output declares none, but the input requires {target.display_type}, "
+            "so a CWL runner rejects the file"
+        )
     if not source.format and not target.format:
         return PortCheck.unverified(UnverifiedReason.MISSING_FORMATS)
     if not target.format:
         return PortCheck.unverified(UnverifiedReason.MISSING_INPUT_FORMAT)
-    if not source.format:
-        return PortCheck.unverified(UnverifiedReason.MISSING_OUTPUT_FORMAT)
     if not source.ontology_url or not target.ontology_url:
         return PortCheck.unverified(UnverifiedReason.UNKNOWN_ONTOLOGY)
     if source.ontology_url != target.ontology_url:

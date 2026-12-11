@@ -46,7 +46,7 @@ Cases without a canvas (e.g. P7, binding) import a workflow (`POST /workflows`) 
 
 ## Test components
 
-21 tools in `components/`. They process nothing, they only declare the port and format a case needs, and they run without a container (`sh`, `echo`, `wc`, `cp`).
+22 tools in `components/`. They process nothing, they only declare the port and format a case needs, and they run without a container (`sh`, `echo`, `wc`, `cp`).
 
 | Component | Ports | Cases |
 | --- | --- | --- |
@@ -54,6 +54,7 @@ Cases without a canvas (e.g. P7, binding) import a workflow (`POST /workflows`) 
 | `produce-geotiff-list` | one output `File[]`, `eo:GeoTIFF` | P1 |
 | `consume-raster`, `consume-shapefile`, `consume-geopackage`, `consume-geojson` | one input `File` with `eo:Raster`, `eo:Shapefile`, `eo:GeoPackage`, `eo:GeoJSON` | Port |
 | `consume-any` | one input `File` without format | P4 |
+| `produce-any` | one output `File` without format, like a packaged MoveApps application | P4b |
 | `consume-bam` | one input `File` with `edam:format_2572` (another ontology) | P5 |
 | `pass-geotiff` | input and output `eo:GeoTIFF` | C2 (cycle) |
 | `produce-shapefile-as-geotiff` | output named `geotiff`, but `eo:Shapefile` | P7: when binding, the backend compares with the step's previous component by port name |

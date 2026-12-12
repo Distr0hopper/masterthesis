@@ -68,14 +68,12 @@ class TestFormats:
         check = check_ports(output(), input_())
         assert (check.status, check.reason) == (UNVERIFIED, UnverifiedReason.MISSING_FORMATS)
 
-    def test_output_without_format_cannot_feed_an_input_with_one(self) -> None:
-        # cwltool rejects a file without a format at an input that declares one, in every run
-        check = check_ports(output(), input_(format=VECTOR, format_label="Vector", ontology_url=EO))
-        assert check.status == INCOMPATIBLE
-        assert check.message is not None and "Vector" in check.message
-
-    def test_output_without_format_is_incompatible_even_for_an_unknown_ontology(self) -> None:
-        assert check_ports(output(), input_(format="rds")).status == INCOMPATIBLE
+    def test_output_without_format_is_unverified(self) -> None:
+        # not incompatible: the file may still carry a format at run time; the message says that
+        # cwltool rejects a file without one here (fault injection case P4b)
+        check = check_ports(output(), input_(format=VECTOR, ontology_url=EO))
+        assert (check.status, check.reason) == (UNVERIFIED, UnverifiedReason.MISSING_OUTPUT_FORMAT)
+        assert check.message is not None and "cwltool" in check.message
 
     def test_different_ontologies_are_unverified(self, service) -> None:
         check = check_ports(output(format=GEOJSON, ontology_url=EO), input_(format=VECTOR, ontology_url=OTHER), service)

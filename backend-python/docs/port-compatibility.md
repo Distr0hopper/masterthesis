@@ -61,21 +61,19 @@ sequenceDiagram
 
 ## The decision order in `check_ports`
 
-The steps run top to bottom, and the first one that applies decides. Only step 6 needs the format service; all the others are decided locally (`format_pair_for` returns `None` for them).
+The steps run top to bottom, and the first one that applies decides. Only step 5 needs the format service; all the others are decided locally (`format_pair_for` returns `None` for them).
 
 ```mermaid
 flowchart TD
     start(["Output port feeds input port"]) --> s1{"1 · Do the File types fit?<br/>File to File, File[] to File[]"}
     s1 -- no --> inc1["incompatible<br/>types don't fit"]
-    s1 -- yes --> s2a{"2 · Output without format,<br/>input with format?"}
-    s2a -- yes --> inc3["incompatible<br/>runner rejects the file"]
-    s2a -- no --> s2{"3 · Do both ports<br/>declare a format?"}
+    s1 -- yes --> s2{"2 · Do both ports<br/>declare a format?"}
     s2 -- no --> unv1["unverified<br/>missing format"]
-    s2 -- yes --> s3{"4 · Both formats from the<br/>same known ontology?"}
+    s2 -- yes --> s3{"3 · Both formats from the<br/>same known ontology?"}
     s3 -- no --> unv2["unverified<br/>unknown or different ontology"]
-    s3 -- yes --> s4{"5 · Identical formats?"}
+    s3 -- yes --> s4{"4 · Identical formats?"}
     s4 -- yes --> ok1["compatible"]
-    s4 -- no --> s5{"6 · Format service: is the output<br/>format the same as or a subclass<br/>of the input format?"}
+    s4 -- no --> s5{"5 · Format service: is the output<br/>format the same as or a subclass<br/>of the input format?"}
     s5 -- yes --> ok2["compatible"]
     s5 -- no --> inc2["incompatible<br/>formats don't fit"]
     s5 -- "no answer" --> unv3["unverified<br/>not checked"]
@@ -85,12 +83,12 @@ flowchart TD
     classDef bad fill:#f9e1df,stroke:#b3261e,color:#5a1410
     class ok1,ok2 ok
     class unv1,unv2,unv3 warn
-    class inc1,inc2,inc3 bad
+    class inc1,inc2 bad
 ```
 
 A port without a format means **unknown**, not "accepts anything". A MoveApps input that expects an `.rds` file has no ontology format, so a GeoJSON output only *might* fit it.
 
-The reverse is not symmetric. An output without a format cannot feed an input that declares one: a CWL runner gives the file only the formats its producer declares, and cwltool rejects a file without a format at such an input (`cwl_utils.file_formats.check_format`, "File has no 'format' defined"), in every run. So a packaged MoveApps application, whose ports carry no format, cannot feed an input with a format directly (fault injection case P4b, 2026-12-11).
+This also holds when only the output lacks a format, although cwltool rejects a file without a format at an input that declares one (`cwl_utils.file_formats.check_format`, "File has no 'format' defined"). Whether the file carries a format is only known at run time: a nested workflow can lose a format in its description while the file keeps it, and a tool can give its output a format by expression. The CWL specification leaves a file without a format to the runner, and other runners may check the content instead. So the connection stays *unverified*, and its message names the cwltool behaviour (fault injection case P4b, 2026-12-11; a rule rating it *incompatible* was tried on 2026-12-11 and taken back on 2026-12-12).
 
 Ontology URLs are normalized when a component is saved (`infrastructure/format_service/ontology.py`). The SOS EO formats ontology ([github.com/dfg-sos/ontologies](https://github.com/dfg-sos/ontologies)) can be named by its schema URL `https://dfg-sos.github.io/ontologies/eo-formats.owl`, its IRI, or a pinned release such as `…/releases/eo-formats/1.0.0/eo-formats.owl`. All of them are stored as the schema URL, so two components that name it differently can still be compared: a release declares the same format IRIs as the current version. Any other `$schemas` URL is stored as declared. The format service fetches the ontology from that URL itself.
 

@@ -11,6 +11,7 @@ export interface ConnectionDto {
 export type UnverifiedReason =
   | 'missing-formats'
   | 'missing-input-format'
+  | 'missing-output-format'
   | 'unknown-ontology'
   | 'different-ontology'
   | 'not-checked';

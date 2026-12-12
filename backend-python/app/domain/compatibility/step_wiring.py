@@ -59,8 +59,6 @@ def step_fit_problems(
     - a wired port whose type or format doesn't fit `original`, the ports the step was
       written for. Decided by the builder's rules (check_ports): only a definite misfit
       counts - a port without a format, or a format the service couldn't check, passes.
-      Unlike in the builder, this holds for an output without a format too, since one side
-      of each pair only stands in for the port at the other end.
       Without `original` (a step bound to nothing yet) this one is skipped.
     """
     ports = _ports(replacement)
@@ -87,11 +85,6 @@ def step_fit_problems(
     ]
     for label, source, target in _pairs(replacement, wiring, original):
         if source.is_data or target.is_data:
-            if not source.format:
-                # one side of each pair is a port of `original`, which only stands in for the
-                # port at the other end of the connection - a missing format there is unknown,
-                # not a file without one, so check_ports' refusal of such a file doesn't apply
-                target = replace(target, format=None, ontology_url=None)
             verdict = check_ports(source, target, lookup)
             if verdict.status == ConnectionStatus.INCOMPATIBLE:
                 problems.append(f"{label}: {verdict.message}")

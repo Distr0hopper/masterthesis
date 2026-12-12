@@ -87,7 +87,7 @@ async def test_each_edge_gets_its_verdict_in_request_order(
     ) == [
         ("compatible", None),
         ("incompatible", None),
-        ("incompatible", None),
+        ("unverified", "missing-output-format"),
         ("incompatible", None),
     ]
     # the untyped output and the unknown port never needed the service
